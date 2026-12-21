@@ -20,7 +20,6 @@ import com.michaelhrq.geradorextrato.ui.components.MAX_UNIT_PRICE_CENTS
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 /**

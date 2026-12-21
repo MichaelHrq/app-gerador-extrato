@@ -13,6 +13,14 @@ object FormValidators {
 
     private const val REQUIRED = "Campo obrigatório."
 
+    private val MASKED_DIGITS_REGEX = Regex("^[0-9()\\s./-]+$")
+    private val PIX_INTL_PHONE_REGEX = Regex("^\\+[0-9]{10,15}$")
+    private val CITY_UF_SUFFIX_REGEX = Regex("\\s*[-/]\\s*[A-Za-z]{2}$")
+
+    private fun hasAsciiAlnum(value: String): Boolean =
+        java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
+            .any { it.code < 128 && it.isLetterOrDigit() }
+
     private fun text(value: String, max: Int, label: String = ""): String? {
         val v = value.trim()
         return when {
@@ -22,24 +30,38 @@ object FormValidators {
         }
     }
 
+    private fun companyNameOrNull(value: String): String? =
+        text(value, 120) ?: if (hasAsciiAlnum(value)) null else "Informe um nome de empresa válido (letras ou números)."
+
     private fun digits(value: String, allowed: Set<Int>, message: String): String? {
-        val d = Formatters.digitsOnly(value)
-        return when {
-            value.isBlank() -> REQUIRED
-            d.length !in allowed -> message
-            else -> null
-        }
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) return REQUIRED
+        if (!MASKED_DIGITS_REGEX.matches(trimmed)) return message
+        val d = Formatters.digitsOnly(trimmed)
+        return if (d.length in allowed) null else message
     }
 
     private fun phone(value: String) = digits(value, setOf(10, 11), "Informe o telefone com DDD (10 ou 11 dígitos).")
 
     private fun cityOrNull(value: String): String? {
-        val base = text(value, 60) ?: run {
-            val hasAlnum = java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
-                .any { it.code < 128 && it.isLetterOrDigit() }
-            if (hasAlnum) null else "Informe uma cidade válida (letras ou números)."
+        val base = text(value, 60)
+        if (base != null) return base
+        val withoutUf = value.trim().replace(CITY_UF_SUFFIX_REGEX, "").trim()
+        return if (withoutUf.isNotEmpty() && hasAsciiAlnum(withoutUf)) null
+        else "Informe uma cidade válida (letras ou números)."
+    }
+
+    private fun pixKeyOrNull(value: String): String? {
+        val v = value.trim()
+        return when {
+            v.isEmpty() -> REQUIRED
+            v.length > 77 -> "Máximo de 77 caracteres."
+            v.any { it.isWhitespace() } -> "A chave PIX não pode conter espaços."
+            !v.all { it.code in 0x21..0x7E } -> "A chave PIX deve conter apenas caracteres ASCII válidos."
+            v.startsWith("+") && !PIX_INTL_PHONE_REGEX.matches(v) ->
+                "Chave PIX de telefone com '+' deve ter entre 10 e 15 dígitos (ex.: +5592991602490)."
+            else -> null
         }
-        return base
     }
 
     fun validateProfile(
@@ -47,7 +69,7 @@ object FormValidators {
         agency: String, checkingAccount: String, bankName: String, pixKey: String, phone: String
     ): Map<String, String> {
         val errors = linkedMapOf<String, String>()
-        text(companyName, 120)?.let { errors["companyName"] = it }
+        companyNameOrNull(companyName)?.let { errors["companyName"] = it }
         digits(cnpj, setOf(11, 14), "Informe o CNPJ com 14 dígitos (ou CPF com 11).")?.let { errors["cnpj"] = it }
         text(address, 160)?.let { errors["address"] = it }
         cityOrNull(city)?.let { errors["city"] = it }
@@ -55,7 +77,7 @@ object FormValidators {
         text(agency, 20)?.let { errors["agency"] = it }
         text(checkingAccount, 30)?.let { errors["checkingAccount"] = it }
         text(bankName, 100)?.let { errors["bankName"] = it }
-        text(pixKey, 77)?.let { errors["pixKey"] = it }
+        pixKeyOrNull(pixKey)?.let { errors["pixKey"] = it }
         phone(phone)?.let { errors["phone"] = it }
         return errors
     }

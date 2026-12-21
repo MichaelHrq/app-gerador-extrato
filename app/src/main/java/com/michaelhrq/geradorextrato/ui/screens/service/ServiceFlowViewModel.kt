@@ -2,7 +2,6 @@ package com.michaelhrq.geradorextrato.ui.screens.service
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.michaelhrq.geradorextrato.domain.error.DomainException
 import com.michaelhrq.geradorextrato.domain.model.ActivityItem
 import com.michaelhrq.geradorextrato.domain.model.Client
 import com.michaelhrq.geradorextrato.domain.model.CompanyProfile
@@ -56,8 +55,8 @@ sealed interface SubmitState {
     data object Idle : SubmitState
     data object Submitting : SubmitState
     data class Success(val record: ServiceRecord, val pdfFile: File) : SubmitState
-    /** [recordSaved] = o serviço já foi gravado; "Tentar novamente" só refaz o PDF (não duplica o registro). */
-    data class Error(val message: String, val recordSaved: Boolean) : SubmitState
+    /** [recordSaved] = o serviço já foi gravado; "Gerar PDF novamente" só refaz o PDF (não duplica o registro). */
+    data class Error(val message: String, val recordSaved: Boolean, val savedRecordId: Long? = null) : SubmitState
 }
 
 /**
@@ -81,6 +80,7 @@ class ServiceFlowViewModel(
     val submit: StateFlow<SubmitState> = _submit.asStateFlow()
 
     private var createdRecord: ServiceRecord? = null
+    private var createdRecordDraft: ServiceDraft? = null
     private var observeJob: Job? = null
 
     init {
@@ -120,6 +120,7 @@ class ServiceFlowViewModel(
     /** Limpa o formulário para um novo serviço (data volta para hoje). */
     fun reset() {
         createdRecord = null
+        createdRecordDraft = null
         _submit.value = SubmitState.Idle
         _form.update {
             it.copy(
@@ -129,30 +130,53 @@ class ServiceFlowViewModel(
         }
     }
 
-    fun selectClient(id: Long) = _form.update { it.copy(selectedClientId = id, clientError = null) }
+    private fun clearSavedRecordIfDraftMutated() {
+        createdRecord = null
+        createdRecordDraft = null
+    }
 
-    fun toggleActivity(activity: ActivityItem) = _form.update { s ->
-        val exists = s.selected.any { it.activity.id == activity.id }
-        val next = if (exists) s.selected.filterNot { it.activity.id == activity.id }
-        else s.selected + SelectedActivity(activity, quantity = 1)
-        s.copy(selected = next, itemsError = null)
+    fun selectClient(id: Long) {
+        clearSavedRecordIfDraftMutated()
+        _form.update { it.copy(selectedClientId = id, clientError = null) }
+    }
+
+    fun toggleActivity(activity: ActivityItem) {
+        clearSavedRecordIfDraftMutated()
+        _form.update { s ->
+            val exists = s.selected.any { it.activity.id == activity.id }
+            val next = if (exists) s.selected.filterNot { it.activity.id == activity.id }
+            else s.selected + SelectedActivity(activity, quantity = 1)
+            s.copy(selected = next, itemsError = null)
+        }
     }
 
     fun increment(activityId: Long) = changeQuantity(activityId, +1)
 
     fun decrement(activityId: Long) = changeQuantity(activityId, -1)
 
-    private fun changeQuantity(activityId: Long, delta: Int) = _form.update { s ->
-        s.copy(selected = s.selected.map {
-            if (it.activity.id == activityId) it.copy(quantity = (it.quantity + delta).coerceIn(1, MAX_QUANTITY)) else it
-        })
+    private fun changeQuantity(activityId: Long, delta: Int) {
+        clearSavedRecordIfDraftMutated()
+        _form.update { s ->
+            s.copy(selected = s.selected.map {
+                if (it.activity.id == activityId) it.copy(quantity = (it.quantity + delta).coerceIn(1, MAX_QUANTITY)) else it
+            })
+        }
     }
 
-    fun setDocumentType(type: DocumentType) = _form.update { it.copy(documentType = type) }
+    fun setDocumentType(type: DocumentType) {
+        clearSavedRecordIfDraftMutated()
+        _form.update { it.copy(documentType = type) }
+    }
 
-    fun setDate(date: LocalDate) = _form.update { it.copy(serviceDate = date) }
+    fun setDate(date: LocalDate) {
+        clearSavedRecordIfDraftMutated()
+        _form.update { it.copy(serviceDate = date) }
+    }
 
-    fun setNotes(notes: String) = _form.update { it.copy(notes = notes.take(500)) }
+    fun setNotes(notes: String) {
+        clearSavedRecordIfDraftMutated()
+        _form.update { it.copy(notes = notes.take(500)) }
+    }
 
     /** Valida o formulário; retorna `true` quando pode seguir para a tela de confirmação. */
     fun validateForReview(): Boolean {
@@ -182,14 +206,18 @@ class ServiceFlowViewModel(
         val current = _submit.value
         if (current is SubmitState.Submitting || current is SubmitState.Success) return
         val draft = buildDraft(_form.value)
-        if (draft == null && createdRecord == null) {
+        val reusableRecord = createdRecord?.takeIf { createdRecordDraft == draft }
+        if (draft == null && reusableRecord == null) {
             _submit.value = SubmitState.Error("Dados incompletos. Volte e revise o serviço.", recordSaved = false)
             return
         }
         _submit.value = SubmitState.Submitting
         viewModelScope.launch {
             try {
-                val record = createdRecord ?: serviceRepository.createService(draft!!).also { createdRecord = it }
+                val record = reusableRecord ?: serviceRepository.createService(draft!!).also {
+                    createdRecord = it
+                    createdRecordDraft = draft
+                }
                 val file = pdfGenerator.generatePdf(record, pdfOutputDirectory)
                 try {
                     serviceRepository.updateGeneratedPdfPath(record.id, file.absolutePath)
@@ -202,12 +230,17 @@ class ServiceFlowViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _submit.value = SubmitState.Error(e.toUserMessage(), recordSaved = createdRecord != null)
+                _submit.value = SubmitState.Error(
+                    message = e.toUserMessage(),
+                    recordSaved = createdRecord != null,
+                    savedRecordId = createdRecord?.id
+                )
             }
         }
     }
 
     fun dismissError() {
-        if (_submit.value is SubmitState.Error) _submit.value = SubmitState.Idle
+        val current = _submit.value
+        if (current is SubmitState.Error && !current.recordSaved) _submit.value = SubmitState.Idle
     }
 }

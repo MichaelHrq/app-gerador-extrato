@@ -33,7 +33,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -46,7 +45,6 @@ import com.michaelhrq.geradorextrato.ui.components.AppScaffold
 import com.michaelhrq.geradorextrato.ui.components.EmptyView
 import com.michaelhrq.geradorextrato.ui.components.ErrorView
 import com.michaelhrq.geradorextrato.ui.components.FormTextField
-import com.michaelhrq.geradorextrato.ui.components.LoadState
 import com.michaelhrq.geradorextrato.ui.components.LoadStateContent
 import com.michaelhrq.geradorextrato.ui.components.LoadingView
 import com.michaelhrq.geradorextrato.ui.components.SnackbarMessageEffect

@@ -171,6 +171,11 @@ fun AppNavHost(
                     serviceFlowVm.reset()
                     navController.popBackStack(AppDestination.DASHBOARD, inclusive = false)
                 },
+                onOpenServiceDetail = { id ->
+                    serviceFlowVm.reset()
+                    navController.popBackStack(AppDestination.DASHBOARD, inclusive = false)
+                    navController.navigate("services/$id")
+                },
                 onOpenPdf = onOpenPdf,
                 onSharePdf = onSharePdf
             )
