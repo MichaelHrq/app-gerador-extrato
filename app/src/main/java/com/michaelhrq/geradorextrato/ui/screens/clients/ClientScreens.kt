@@ -101,8 +101,10 @@ fun ClientListScreen(
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(clients, key = { it.id }) { client ->
-                            ClientCard(client, onEdit = { onEditClient(client.id) }, onDelete = { pendingDelete = client })
+                        items(clients, key = { it.id }, contentType = { "client" }) { client ->
+                            val onEdit = remember(client.id) { { onEditClient(client.id) } }
+                            val onDelete = remember(client.id) { { pendingDelete = client } }
+                            ClientCard(client, onEdit = onEdit, onDelete = onDelete)
                         }
                     }
                 }

@@ -128,9 +128,9 @@ fun ProfileScreen(viewModel: ProfileViewModel, onBack: () -> Unit, onSaved: () -
 
 @Composable
 private fun LogoPicker(logoPath: String?, busy: Boolean, error: String?, onPick: () -> Unit, onRemove: () -> Unit) {
-    val preview by produceState<ImageBitmap?>(initialValue = null, logoPath) {
+    val preview by produceState<ImageBitmap?>(initialValue = null, key1 = logoPath) {
         value = logoPath?.let { path ->
-            withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path)?.asImageBitmap() }
+            withContext(Dispatchers.IO) { decodeLogoPreview(path) }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -168,4 +168,19 @@ private fun LogoPicker(logoPath: String?, busy: Boolean, error: String?, onPick:
             )
         }
     }
+}
+
+/** Decodifica o preview fora da main thread aplicando subsampling de segurança para logos antigas grandes. */
+private fun decodeLogoPreview(path: String): ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val sample = LogoResizeSpec.calculateInSampleSize(
+        srcWidth = bounds.outWidth,
+        srcHeight = bounds.outHeight,
+        reqWidth = LogoResizeSpec.MAX_WIDTH_PX,
+        reqHeight = LogoResizeSpec.MAX_HEIGHT_PX
+    )
+    return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+        ?.asImageBitmap()
 }

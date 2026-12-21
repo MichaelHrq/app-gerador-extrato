@@ -95,16 +95,16 @@ fun DashboardScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 if (!data.profileConfigured) {
-                    item(key = "profile_banner") {
+                    item(key = "profile_banner", contentType = "banner") {
                         ProfileSetupBanner(onOpenProfile = onOpenProfile)
                     }
                 }
 
-                item(key = "sales_summary") {
+                item(key = "sales_summary", contentType = "summary") {
                     SalesSummarySection(summary = data.summary)
                 }
 
-                item(key = "shortcuts") {
+                item(key = "shortcuts", contentType = "shortcuts") {
                     QuickShortcutsRow(
                         onOpenClients = onOpenClients,
                         onOpenActivities = onOpenActivities,
@@ -112,12 +112,12 @@ fun DashboardScreen(
                     )
                 }
 
-                item(key = "history_header") {
+                item(key = "history_header", contentType = "header") {
                     SectionTitle("Histórico de serviços")
                 }
 
                 if (data.history.isEmpty()) {
-                    item(key = "empty_history") {
+                    item(key = "empty_history", contentType = "empty") {
                         EmptyView(
                             title = "Nenhum serviço registrado",
                             message = "Emita seu primeiro orçamento ou recibo para vê-lo aqui.",
@@ -126,13 +126,24 @@ fun DashboardScreen(
                         )
                     }
                 } else {
-                    items(data.history, key = { it.id }) { record ->
+                    items(
+                        items = data.history,
+                        key = { it.id },
+                        contentType = { "history_item" }
+                    ) { record ->
+                        val onCardClick = remember(record.id) { { onOpenServiceDetail(record.id) } }
+                        val onCardOpenPdf = remember(record.id) {
+                            { viewModel.withPdf(record) { file, _ -> onOpenPdf(file) } }
+                        }
+                        val onCardSharePdf = remember(record.id) {
+                            { viewModel.withPdf(record) { file, rec -> onSharePdf(file, rec) } }
+                        }
                         ServiceHistoryCard(
                             record = record,
                             busy = busyServiceId == record.id,
-                            onClick = { onOpenServiceDetail(record.id) },
-                            onOpenPdf = { viewModel.withPdf(record) { file, _ -> onOpenPdf(file) } },
-                            onSharePdf = { viewModel.withPdf(record) { file, rec -> onSharePdf(file, rec) } }
+                            onClick = onCardClick,
+                            onOpenPdf = onCardOpenPdf,
+                            onSharePdf = onCardSharePdf
                         )
                     }
                 }
@@ -260,6 +271,11 @@ private fun ServiceHistoryCard(
     onSharePdf: () -> Unit
 ) {
     val isReceipt = record.documentType == DocumentType.RECIBO
+    val formattedDate = remember(record.serviceDate) { Formatters.formatDate(record.serviceDate) }
+    val formattedTotal = remember(record.totalAmountCents) { Formatters.formatCurrency(record.totalAmountCents) }
+    val itemsCountLabel = remember(record.items.size) {
+        "${record.items.size} ${if (record.items.size == 1) "item" else "itens"}"
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -284,7 +300,7 @@ private fun ServiceHistoryCard(
                     )
                 }
                 Text(
-                    Formatters.formatDate(record.serviceDate),
+                    formattedDate,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -302,13 +318,13 @@ private fun ServiceHistoryCard(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "${record.items.size} ${if (record.items.size == 1) "item" else "itens"}",
+                        itemsCountLabel,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Text(
-                    Formatters.formatCurrency(record.totalAmountCents),
+                    formattedTotal,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
