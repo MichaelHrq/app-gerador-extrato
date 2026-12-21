@@ -106,7 +106,7 @@ fun ActivityListScreen(
                     ) {
                         items(items, key = { it.id }, contentType = { "activity" }) { item ->
                             val onEdit = remember(item.id) { { onEditActivity(item.id) } }
-                            val onDelete = remember(item.id) { { pendingDelete = item } }
+                            val onDelete = remember(item) { { pendingDelete = item } }
                             ActivityCard(item = item, onEdit = onEdit, onDelete = onDelete)
                         }
                     }

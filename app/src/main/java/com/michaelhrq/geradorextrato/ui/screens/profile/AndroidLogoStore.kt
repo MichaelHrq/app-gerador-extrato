@@ -12,8 +12,8 @@ import kotlinx.coroutines.withContext
  * Importa a logo escolhida no Photo Picker em `Dispatchers.IO`:
  * 1. Lê apenas as dimensões (`inJustDecodeBounds`) e calcula o alvo proporcional via [LogoResizeSpec] (máx. 300x180 px).
  * 2. Decodifica já reduzida com `inSampleSize`, redimensiona exatamente com `createScaledBitmap` e recicla intermediários.
- * 3. Salva comprimida (PNG quando há transparência, JPEG 88% quando opaca) em `filesDir/company_logo/` e limpa arquivos
- *    anteriores para não acumular lixo em disco.
+ * 3. Salva comprimida (PNG quando há transparência, JPEG 88% quando opaca) em `filesDir/company_logo/` sem remover
+ *    arquivos anteriores (preservando a logo atual em caso de cancelamento e snapshots históricos de serviços).
  */
 class AndroidLogoStore(private val context: Context) : LogoStore {
 
@@ -70,13 +70,6 @@ class AndroidLogoStore(private val context: Context) : LogoStore {
         if (target.length() > 512L * 1024) {
             target.delete()
             error("A imagem ficou muito pesada. Escolha uma logo mais simples.")
-        }
-
-        // Remove arquivos anteriores para não acumular lixo em disco.
-        dir.listFiles()?.forEach { old ->
-            if (old.isFile && old.name != target.name) {
-                old.delete()
-            }
         }
 
         target.absolutePath
