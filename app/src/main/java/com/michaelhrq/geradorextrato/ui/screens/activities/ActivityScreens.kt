@@ -104,24 +104,10 @@ fun ActivityListScreen(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(items, key = { it.id }) { item ->
-                            Card(Modifier.fillMaxWidth()) {
-                                Row(
-                                    Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(item.description, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                        Text(Formatters.formatCurrency(item.unitPriceCents), style = MaterialTheme.typography.bodyMedium)
-                                    }
-                                    IconButton(onClick = { onEditActivity(item.id) }) {
-                                        Icon(Icons.Filled.Edit, contentDescription = "Editar atividade ${item.description}")
-                                    }
-                                    IconButton(onClick = { pendingDelete = item }) {
-                                        Icon(Icons.Filled.Delete, contentDescription = "Excluir atividade ${item.description}")
-                                    }
-                                }
-                            }
+                        items(items, key = { it.id }, contentType = { "activity" }) { item ->
+                            val onEdit = remember(item.id) { { onEditActivity(item.id) } }
+                            val onDelete = remember(item.id) { { pendingDelete = item } }
+                            ActivityCard(item = item, onEdit = onEdit, onDelete = onDelete)
                         }
                     }
                 }
@@ -167,9 +153,10 @@ fun ActivityFormScreen(viewModel: ActivityFormViewModel, isEdit: Boolean, onBack
                     keyboardType = KeyboardType.Decimal,
                     imeAction = ImeAction.Done
                 )
-                val preview = Formatters.parseCurrencyToCents(state.priceText)
+                val preview = remember(state.priceText) { Formatters.parseCurrencyToCents(state.priceText) }
                 if (preview != null) {
-                    Text("Será exibido como ${Formatters.formatCurrency(preview)}", style = MaterialTheme.typography.bodySmall)
+                    val formattedPreview = remember(preview) { Formatters.formatCurrency(preview) }
+                    Text("Será exibido como $formattedPreview", style = MaterialTheme.typography.bodySmall)
                 }
                 Button(
                     onClick = viewModel::save,
@@ -181,6 +168,28 @@ fun ActivityFormScreen(viewModel: ActivityFormViewModel, isEdit: Boolean, onBack
                     }
                     Text(if (state.saving) "Salvando…" else "Salvar atividade", Modifier.padding(start = if (state.saving) 8.dp else 0.dp))
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActivityCard(item: ActivityItem, onEdit: () -> Unit, onDelete: () -> Unit) {
+    val formattedPrice = remember(item.unitPriceCents) { Formatters.formatCurrency(item.unitPriceCents) }
+    Card(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(item.description, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(formattedPrice, style = MaterialTheme.typography.bodyMedium)
+            }
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Filled.Edit, contentDescription = "Editar atividade ${item.description}")
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Filled.Delete, contentDescription = "Excluir atividade ${item.description}")
             }
         }
     }

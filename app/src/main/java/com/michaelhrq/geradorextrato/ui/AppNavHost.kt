@@ -1,6 +1,10 @@
 package com.michaelhrq.geradorextrato.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -42,11 +46,13 @@ fun AppNavHost(
     onSharePdf: (File, ServiceRecord) -> Unit
 ) {
     val navController = rememberNavController()
-    val pdfProvider = PdfProvider(container.serviceRepository, container.servicePdfGenerator, pdfOutputDirectory)
+    val pdfProvider = remember(container, pdfOutputDirectory) {
+        PdfProvider(container.serviceRepository, container.servicePdfGenerator, pdfOutputDirectory)
+    }
 
     // Compartilhado entre SERVICE_CREATE e SERVICE_CONFIRMATION no escopo da Activity.
-    val serviceFlowVm: ServiceFlowViewModel = viewModel(
-        factory = singleVmFactory {
+    val serviceFlowFactory = remember(container, pdfOutputDirectory) {
+        singleVmFactory {
             ServiceFlowViewModel(
                 clientRepository = container.clientRepository,
                 activityRepository = container.activityRepository,
@@ -56,9 +62,18 @@ fun AppNavHost(
                 pdfOutputDirectory = pdfOutputDirectory
             )
         }
-    )
+    }
+    val serviceFlowVm: ServiceFlowViewModel = viewModel(factory = serviceFlowFactory)
 
-    NavHost(navController = navController, startDestination = AppDestination.DASHBOARD) {
+    // Transições curtas evitam manter duas telas pesadas compondo em paralelo por 700ms.
+    NavHost(
+        navController = navController,
+        startDestination = AppDestination.DASHBOARD,
+        enterTransition = { fadeIn(animationSpec = tween(150)) },
+        exitTransition = { fadeOut(animationSpec = tween(100)) },
+        popEnterTransition = { fadeIn(animationSpec = tween(150)) },
+        popExitTransition = { fadeOut(animationSpec = tween(100)) }
+    ) {
         composable(AppDestination.DASHBOARD) {
             val vm: DashboardViewModel = viewModel(
                 factory = singleVmFactory {
