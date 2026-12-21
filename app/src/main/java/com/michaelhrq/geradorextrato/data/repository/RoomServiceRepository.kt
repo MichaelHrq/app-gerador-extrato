@@ -1,5 +1,6 @@
 package com.michaelhrq.geradorextrato.data.repository
 
+import com.michaelhrq.geradorextrato.data.local.dao.ActivityDao
 import com.michaelhrq.geradorextrato.data.local.dao.ClientDao
 import com.michaelhrq.geradorextrato.data.local.dao.CompanyProfileDao
 import com.michaelhrq.geradorextrato.data.local.dao.ServiceDao
@@ -21,6 +22,7 @@ class RoomServiceRepository(
     private val serviceDao: ServiceDao,
     private val clientDao: ClientDao,
     private val companyProfileDao: CompanyProfileDao,
+    private val activityDao: ActivityDao,
     private val nowMillis: () -> Long = System::currentTimeMillis
 ) : ServiceRepository {
 
@@ -71,9 +73,11 @@ class RoomServiceRepository(
             createdAtEpochMillis = nowMillis()
         )
         val items = valid.items.mapIndexed { index, item ->
+            val resolvedActivityId = item.activityId
+                ?.takeIf { it > 0L && activityDao.getById(it) != null }
             ServiceItemEntity(
                 serviceId = 0L, // preenchido pelo DAO dentro da transação
-                activityId = item.activityId,
+                activityId = resolvedActivityId,
                 position = index,
                 description = item.description,
                 quantity = item.quantity,

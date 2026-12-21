@@ -29,6 +29,11 @@ internal class FieldErrors {
 
 internal fun String.digitsOnly(): String = filter { it in '0'..'9' }
 
+private val MASKED_NUMBER_REGEX = Regex("^[0-9()\\-./\\s]+$")
+private val STATE_SUFFIX_REGEX = Regex("\\s*[-/]\\s*[A-Za-z]{2}$")
+private val PLUS_PHONE_INPUT_REGEX = Regex("^\\+[0-9()\\-\\s]+$")
+private val PLUS_PHONE_SANITIZED_REGEX = Regex("^\\+[0-9]{10,15}$")
+
 private fun FieldErrors.requiredText(field: String, label: String, value: String, max: Int) {
     val v = value.trim()
     when {
@@ -38,11 +43,41 @@ private fun FieldErrors.requiredText(field: String, label: String, value: String
 }
 
 private fun FieldErrors.requiredPhone(field: String, value: String) {
-    val digits = value.digitsOnly()
+    val v = value.trim()
+    val digits = v.digitsOnly()
     when {
-        value.isBlank() -> add(field, "Informe o telefone.")
+        v.isEmpty() -> add(field, "Informe o telefone.")
+        v.length > 20 || !MASKED_NUMBER_REGEX.matches(v) ->
+            add(field, "Telefone deve conter apenas números e máscara padrão.")
         digits.length != 10 && digits.length != 11 ->
             add(field, "Telefone deve ter 10 ou 11 dígitos (com DDD).")
+    }
+}
+
+private fun FieldErrors.requiredTaxId(field: String, label: String, value: String, digitsError: String) {
+    val v = value.trim()
+    val digits = v.digitsOnly()
+    when {
+        v.isEmpty() -> add(field, "Informe $label.")
+        v.length > 20 || !MASKED_NUMBER_REGEX.matches(v) ->
+            add(field, "$label deve conter apenas números e máscara padrão.")
+        digits.length != 11 && digits.length != 14 -> add(field, digitsError)
+    }
+}
+
+private fun FieldErrors.requiredPixKey(value: String) {
+    val key = value.trim()
+    when {
+        key.isEmpty() -> add("pixKey", "Informe a chave PIX.")
+        key.length > 77 -> add("pixKey", "A chave PIX deve ter no máximo 77 caracteres.")
+        key.startsWith("+") -> {
+            val sanitized = "+" + key.digitsOnly()
+            if (!PLUS_PHONE_INPUT_REGEX.matches(key) || !PLUS_PHONE_SANITIZED_REGEX.matches(sanitized)) {
+                add("pixKey", "Chave PIX de telefone inválida (use '+' seguido de 10 a 15 dígitos).")
+            }
+        }
+        !key.all { it.code in 0x21..0x7E } ->
+            add("pixKey", "Chave PIX não pode conter espaços nem caracteres acentuados ou inválidos.")
     }
 }
 
@@ -54,43 +89,45 @@ object CompanyProfileValidator {
     /** Valida e retorna o perfil normalizado (`trim()` nos textos). */
     fun validate(profile: CompanyProfile): CompanyProfile {
         val e = FieldErrors()
-        e.requiredText("companyName", "o nome da empresa", profile.companyName, 120)
-
-        val cnpjDigits = profile.cnpj.digitsOnly()
-        when {
-            profile.cnpj.isBlank() -> e.add("cnpj", "Informe o CNPJ.")
-            cnpjDigits.length != 14 && cnpjDigits.length != 11 ->
-                e.add("cnpj", "CNPJ deve ter 14 dígitos (ou 11, se CPF).")
+        val companyName = profile.companyName.trim()
+        e.requiredText("companyName", "o nome da empresa", companyName, 120)
+        if (companyName.isNotEmpty() && !hasAsciiAlphanumericAfterAccentRemoval(companyName)) {
+            e.add("companyName", "Nome da empresa deve conter ao menos uma letra ou número.")
         }
 
+        e.requiredTaxId("cnpj", "o CNPJ", profile.cnpj, "CNPJ deve ter 14 dígitos (ou 11, se CPF).")
         e.requiredText("address", "o endereço", profile.address, 160)
 
         val city = profile.city.trim()
+        val cityWithoutState = city.replace(STATE_SUFFIX_REGEX, "")
         when {
             city.isEmpty() -> e.add("city", "Informe a cidade.")
             city.length > 60 -> e.add("city", "A cidade deve ter no máximo 60 caracteres.")
-            !hasAsciiAlphanumericAfterAccentRemoval(city) ->
+            !hasAsciiAlphanumericAfterAccentRemoval(cityWithoutState) ->
                 e.add("city", "Cidade deve conter ao menos uma letra ou número.")
         }
 
+        val cep = profile.cep.trim()
         when {
-            profile.cep.isBlank() -> e.add("cep", "Informe o CEP.")
-            profile.cep.digitsOnly().length != 8 -> e.add("cep", "CEP deve ter 8 dígitos.")
+            cep.isEmpty() -> e.add("cep", "Informe o CEP.")
+            cep.length > 12 || !MASKED_NUMBER_REGEX.matches(cep) ->
+                e.add("cep", "CEP deve conter apenas números e máscara padrão.")
+            cep.digitsOnly().length != 8 -> e.add("cep", "CEP deve ter 8 dígitos.")
         }
 
         e.requiredText("agency", "a agência", profile.agency, 20)
         e.requiredText("checkingAccount", "a conta corrente", profile.checkingAccount, 30)
         e.requiredText("bankName", "o nome do banco", profile.bankName, 100)
-        e.requiredText("pixKey", "a chave PIX", profile.pixKey, 77)
+        e.requiredPixKey(profile.pixKey)
         e.requiredPhone("phone", profile.phone)
         e.throwIfAny()
 
         return profile.copy(
-            companyName = profile.companyName.trim(),
+            companyName = companyName,
             cnpj = profile.cnpj.trim(),
             address = profile.address.trim(),
             city = city,
-            cep = profile.cep.trim(),
+            cep = cep,
             agency = profile.agency.trim(),
             checkingAccount = profile.checkingAccount.trim(),
             bankName = profile.bankName.trim(),
@@ -105,12 +142,7 @@ object ClientValidator {
     fun validate(client: Client): Client {
         val e = FieldErrors()
         e.requiredText("name", "o nome do cliente", client.name, 120)
-        val digits = client.taxId.digitsOnly()
-        when {
-            client.taxId.isBlank() -> e.add("taxId", "Informe o CPF ou CNPJ.")
-            digits.length != 11 && digits.length != 14 ->
-                e.add("taxId", "CPF deve ter 11 dígitos ou CNPJ 14 dígitos.")
-        }
+        e.requiredTaxId("taxId", "o CPF ou CNPJ", client.taxId, "CPF deve ter 11 dígitos ou CNPJ 14 dígitos.")
         e.requiredPhone("phone", client.phone)
         e.requiredText("location", "a localização", client.location, 160)
         e.throwIfAny()

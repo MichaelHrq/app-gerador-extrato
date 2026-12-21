@@ -201,7 +201,7 @@ class AndroidServicePdfGenerator(
             text(ellipsized(c.companyName, textPaint(12f, true, BLACK), 249f), x, top + 17f, textPaint(12f, true, BLACK))
             val gray = textPaint(8f, false, DARK_GRAY)
             text(ellipsized("Cnpj: ${c.cnpj}", gray, 140f), x, top + 33f, gray)
-            text(c.phone, 422f, top + 33f, gray, Paint.Align.RIGHT)
+            text(ellipsized(c.phone, gray, 105f), 422f, top + 33f, gray, Paint.Align.RIGHT)
             val addrPaint = textPaint(9f, true, BLACK)
             text(ellipsized(PdfFormatters.addressLine(c.address, c.city), addrPaint, 249f), x, top + 48f, addrPaint)
             text(ellipsized("Cep: ${c.cep}", gray, 249f), x, top + 63f, gray)

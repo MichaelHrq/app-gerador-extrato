@@ -27,12 +27,6 @@ internal fun CompanyProfile.toEntity(nowMillis: Long) = CompanyProfileEntity(
     pixKey = pixKey, phone = phone, logoPath = logoPath, updatedAtEpochMillis = nowMillis
 )
 
-internal fun CompanyProfile.toSnapshot() = CompanySnapshot(
-    companyName = companyName, cnpj = cnpj, address = address, city = city, cep = cep,
-    agency = agency, checkingAccount = checkingAccount, bankName = bankName,
-    pixKey = pixKey, phone = phone, logoPath = logoPath
-)
-
 internal fun ClientEntity.toDomain() = Client(
     id = id, name = name, taxId = taxId, phone = phone, location = location,
     createdAtEpochMillis = createdAtEpochMillis, updatedAtEpochMillis = updatedAtEpochMillis

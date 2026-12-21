@@ -2,6 +2,7 @@ package com.michaelhrq.geradorextrato.pdf.impl
 
 import com.michaelhrq.geradorextrato.domain.model.ServiceRecord
 import java.time.LocalDate
+import java.util.Locale
 
 /** Formatação pura (sem Android) usada pelo PDF; independe do Locale do aparelho. */
 internal object PdfFormatters {
@@ -18,12 +19,14 @@ internal object PdfFormatters {
     fun formatCurrency(cents: Long): String = "R$ " + formatCents(cents)
 
     fun formatDate(date: LocalDate): String =
-        "%02d/%02d/%04d".format(date.dayOfMonth, date.monthValue, date.year)
+        String.format(Locale.US, "%02d/%02d/%04d", date.dayOfMonth, date.monthValue, date.year)
 
     /** `<orcamento|recibo>_<id>_<yyyyMMdd>.pdf` (determinístico, sem texto livre). */
     fun fileName(service: ServiceRecord): String {
         val d = service.serviceDate
-        return "%s_%d_%04d%02d%02d.pdf".format(
+        return String.format(
+            Locale.US,
+            "%s_%d_%04d%02d%02d.pdf",
             service.documentType.filePrefix, service.id, d.year, d.monthValue, d.dayOfMonth
         )
     }
