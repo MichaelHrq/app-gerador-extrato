@@ -77,4 +77,60 @@ class FormattersAndValidatorsTest {
         assertTrue("description" in errors)
         assertTrue("unitPriceCents" in errors)
     }
+
+    @Test
+    fun validateProfile_rejectsInvalidPixAndMaskedFields() {
+        val errors = FormValidators.validateProfile(
+            companyName = "---",
+            cnpj = "68.989.057/0001-AB",
+            address = "Rua A, 10",
+            city = "-AM",
+            cep = "69050-ABC",
+            agency = "0001",
+            checkingAccount = "12345-6",
+            bankName = "Banco",
+            pixKey = "+abc",
+            phone = "(92) 99160-ABCD"
+        )
+        assertTrue("companyName" in errors)
+        assertTrue("cnpj" in errors)
+        assertTrue("city" in errors)
+        assertTrue("cep" in errors)
+        assertTrue("pixKey" in errors)
+        assertTrue("phone" in errors)
+    }
+
+    @Test
+    fun validateProfile_rejectsPixKeyWithSpacesOrNonAscii_andAcceptsIntlPhone() {
+        val withSpace = FormValidators.validateProfile(
+            "Empresa", "68989057000107", "Rua A", "Manaus - AM", "69050010",
+            "0001", "12345-6", "Banco", "chave com espaco", "92991602490"
+        )
+        assertTrue("pixKey" in withSpace)
+        assertTrue("city" !in withSpace)
+
+        val withAccent = FormValidators.validateProfile(
+            "Empresa", "68989057000107", "Rua A", "Manaus", "69050010",
+            "0001", "12345-6", "Banco", "joão@empresa.com", "92991602490"
+        )
+        assertTrue("pixKey" in withAccent)
+
+        val validIntl = FormValidators.validateProfile(
+            "Empresa", "68989057000107", "Rua A", "Manaus/AM", "69050010",
+            "0001", "12345-6", "Banco", "+5592991602490", "92991602490"
+        )
+        assertTrue(validIntl.isEmpty())
+    }
+
+    @Test
+    fun validateClient_rejectsLettersInTaxIdAndPhone() {
+        val errors = FormValidators.validateClient(
+            name = "João",
+            taxId = "123.456.789-AB",
+            phone = "92 99999-XXXX",
+            location = "Centro"
+        )
+        assertTrue("taxId" in errors)
+        assertTrue("phone" in errors)
+    }
 }

@@ -44,6 +44,7 @@ class DashboardViewModel(
     val message: StateFlow<String?> = _message.asStateFlow()
 
     private var job: Job? = null
+    private var observedDate: LocalDate = today()
 
     init {
         observe()
@@ -51,12 +52,22 @@ class DashboardViewModel(
 
     fun retry() = observe()
 
-    private fun observe() {
+    /** Re-assina os totais quando o app volta ao primeiro plano após virada de dia ou mês. */
+    fun refreshIfDateChanged() {
+        val currentDate = today()
+        if (currentDate != observedDate) {
+            observe(showLoading = false)
+        }
+    }
+
+    private fun observe(showLoading: Boolean = true) {
         job?.cancel()
-        _state.value = LoadState.Loading
+        if (showLoading) _state.value = LoadState.Loading
+        val referenceDate = today()
+        observedDate = referenceDate
         job = viewModelScope.launch {
             combine(
-                serviceRepository.observeDashboardSummary(today()),
+                serviceRepository.observeDashboardSummary(referenceDate),
                 serviceRepository.observeServiceHistory(),
                 profileRepository.observeProfile()
             ) { summary, history, profile -> DashboardData(summary, history, profile != null) }

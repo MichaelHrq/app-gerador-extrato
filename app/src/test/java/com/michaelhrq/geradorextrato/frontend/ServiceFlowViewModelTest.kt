@@ -153,7 +153,12 @@ class ServiceFlowViewModelTest {
         advanceUntilIdle()
         val err = vm.submit.value as SubmitState.Error
         assertTrue(err.recordSaved)
+        assertNotNull(err.savedRecordId)
         assertEquals(1, serviceRepo.observeServiceHistory().first().size)
+
+        // dismissError não limpa o estado quando o registro já foi salvo
+        vm.dismissError()
+        assertTrue((vm.submit.value as SubmitState.Error).recordSaved)
 
         // 2a tentativa: reutiliza o registro salvo (não duplica) e gera o PDF
         vm.confirm()
@@ -163,6 +168,68 @@ class ServiceFlowViewModelTest {
         assertEquals(2, pdfGen.calls)
         assertTrue(ok.pdfFile.exists())
         assertEquals(ok.pdfFile.absolutePath, serviceRepo.getServiceById(ok.record.id)?.pdfFilePath)
+    }
+
+    @Test
+    fun confirm_neverReusesSavedRecordWhenDraftChanges() = runTest {
+        val profileRepo = InMemoryCompanyProfileRepository(sampleProfile())
+        val clientRepo = InMemoryClientRepository()
+        val activityRepo = InMemoryActivityRepository()
+        val serviceRepo = InMemoryServiceRepository(profileRepo, clientRepo, clientRepo)
+        val pdfGen = FakePdfGenerator(failNext = true)
+
+        val client = clientRepo.upsertClient(Client(name = "Ana", taxId = "123.456.789-01", phone = "92999990000", location = "Centro"))
+        val act = activityRepo.upsertActivity(ActivityItem(description = "Visita", unitPriceCents = 10000L))
+
+        val vm = ServiceFlowViewModel(clientRepo, activityRepo, profileRepo, serviceRepo, pdfGen, tempFolder.root) { fixedToday }
+        advanceUntilIdle()
+
+        vm.selectClient(client.id)
+        vm.toggleActivity(act)
+        vm.confirm()
+        advanceUntilIdle()
+        assertTrue((vm.submit.value as SubmitState.Error).recordSaved)
+
+        // Se o rascunho for alterado, não reutiliza o registro anterior
+        vm.increment(act.id)
+        vm.confirm()
+        advanceUntilIdle()
+        val ok = vm.submit.value as SubmitState.Success
+        assertEquals(2, serviceRepo.observeServiceHistory().first().size)
+        assertEquals(20000L, ok.record.totalAmountCents)
+    }
+
+    @Test
+    fun dashboard_refreshesTotalsWhenDateChanges() = runTest {
+        val profileRepo = InMemoryCompanyProfileRepository(sampleProfile())
+        val clientRepo = InMemoryClientRepository()
+        val activityRepo = InMemoryActivityRepository()
+        val serviceRepo = InMemoryServiceRepository(profileRepo, clientRepo, clientRepo)
+        val pdfGen = FakePdfGenerator()
+
+        val client = clientRepo.upsertClient(Client(name = "Pedro", taxId = "123.456.789-01", phone = "92999990000", location = "Centro"))
+        val act = activityRepo.upsertActivity(ActivityItem(description = "Revisão", unitPriceCents = 12000L))
+
+        var currentDate = fixedToday
+        val flowVm = ServiceFlowViewModel(clientRepo, activityRepo, profileRepo, serviceRepo, pdfGen, tempFolder.root) { currentDate }
+        advanceUntilIdle()
+        flowVm.selectClient(client.id)
+        flowVm.toggleActivity(act)
+        flowVm.setDocumentType(DocumentType.RECIBO)
+        flowVm.confirm()
+        advanceUntilIdle()
+
+        val dashVm = DashboardViewModel(serviceRepo, profileRepo, PdfProvider(serviceRepo, pdfGen, tempFolder.root)) { currentDate }
+        advanceUntilIdle()
+        assertEquals(12000L, (dashVm.state.value as LoadState.Content).data.summary.todayReceiptsTotalCents)
+
+        // Virada do dia: hoje passa a ter 0, mas o mês continua somando 12000
+        currentDate = fixedToday.plusDays(1)
+        dashVm.refreshIfDateChanged()
+        advanceUntilIdle()
+        val updated = (dashVm.state.value as LoadState.Content).data.summary
+        assertEquals(0L, updated.todayReceiptsTotalCents)
+        assertEquals(12000L, updated.monthReceiptsTotalCents)
     }
 
     @Test

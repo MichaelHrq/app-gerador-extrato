@@ -1,5 +1,6 @@
 package com.michaelhrq.geradorextrato.ui.screens.confirmation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,6 +46,7 @@ fun ServiceConfirmationScreen(
     viewModel: ServiceFlowViewModel,
     onBack: () -> Unit,
     onDone: () -> Unit,
+    onOpenServiceDetail: (Long) -> Unit,
     onOpenPdf: (File) -> Unit,
     onSharePdf: (File, ServiceRecord) -> Unit
 ) {
@@ -53,10 +55,16 @@ fun ServiceConfirmationScreen(
     val snackbar = remember { SnackbarHostState() }
 
     val isDone = submit is SubmitState.Success
+    val recordAlreadySaved = (submit as? SubmitState.Error)?.recordSaved == true
+    val lockEdit = isDone || recordAlreadySaved
+
+    BackHandler(enabled = lockEdit) {
+        onDone()
+    }
 
     AppScaffold(
         title = if (isDone) "Documento gerado" else "Confirmar dados",
-        onBack = if (isDone) onDone else onBack,
+        onBack = if (lockEdit) onDone else onBack,
         snackbarHostState = snackbar
     ) { padding ->
         Column(
@@ -116,6 +124,9 @@ fun ServiceConfirmationScreen(
                                 LabeledValue("CNPJ", company.cnpj)
                                 LabeledValue("Cidade", company.city)
                                 LabeledValue("Telefone", company.phone)
+                                LabeledValue("Banco", company.bankName)
+                                LabeledValue("Agência", company.agency)
+                                LabeledValue("Conta corrente", company.checkingAccount)
                                 LabeledValue("Chave PIX", company.pixKey)
                             }
                         }
@@ -176,24 +187,51 @@ fun ServiceConfirmationScreen(
                     }
 
                     val submitting = current is SubmitState.Submitting
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedButton(
-                            onClick = onBack,
-                            enabled = !submitting,
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                        ) {
-                            Text("Voltar e editar")
-                        }
+                    val savedError = (current as? SubmitState.Error)?.takeIf { it.recordSaved }
+                    if (savedError != null) {
                         Button(
                             onClick = viewModel::confirm,
                             enabled = !submitting,
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) {
-                            if (submitting) {
-                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                                Text("Gerando…", Modifier.padding(start = 8.dp))
-                            } else {
-                                Text(if (current is SubmitState.Error && current.recordSaved) "Gerar PDF novamente" else "Confirmar e gerar PDF")
+                            Text("Gerar PDF novamente")
+                        }
+                        savedError.savedRecordId?.let { savedId ->
+                            OutlinedButton(
+                                onClick = { onOpenServiceDetail(savedId) },
+                                enabled = !submitting,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) {
+                                Text("Abrir detalhes do serviço")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onDone,
+                            enabled = !submitting,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) {
+                            Text("Ir para o início")
+                        }
+                    } else {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedButton(
+                                onClick = onBack,
+                                enabled = !submitting,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) {
+                                Text("Voltar e editar")
+                            }
+                            Button(
+                                onClick = viewModel::confirm,
+                                enabled = !submitting,
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            ) {
+                                if (submitting) {
+                                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                    Text("Gerando…", Modifier.padding(start = 8.dp))
+                                } else {
+                                    Text("Confirmar e gerar PDF")
+                                }
                             }
                         }
                     }

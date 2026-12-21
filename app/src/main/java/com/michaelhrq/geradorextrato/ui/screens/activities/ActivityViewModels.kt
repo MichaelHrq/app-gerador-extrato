@@ -37,14 +37,16 @@ class ActivityListViewModel(private val repository: ActivityRepository) : ViewMo
 
     fun onQueryChange(value: String) {
         _query.value = value
-        observe()
+        observe(showLoading = false)
     }
 
-    fun retry() = observe()
+    fun retry() = observe(showLoading = true)
 
-    private fun observe() {
+    private fun observe(showLoading: Boolean = true) {
         job?.cancel()
-        _state.value = LoadState.Loading
+        if (showLoading || _state.value !is LoadState.Content) {
+            _state.value = LoadState.Loading
+        }
         val q = _query.value.trim()
         val flow = if (q.isEmpty()) repository.observeAllActivities() else repository.searchActivities(q)
         job = viewModelScope.launch {
