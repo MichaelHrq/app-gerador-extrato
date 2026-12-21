@@ -256,7 +256,7 @@ fun ServiceCreateScreen(
                         contentType = { "activity_selector" }
                     ) { activity ->
                         val selectedItem = selectedById[activity.id]
-                        val onToggle = remember(activity.id) { { viewModel.toggleActivity(activity) } }
+                        val onToggle = remember(activity) { { viewModel.toggleActivity(activity) } }
                         val onDecrement = remember(activity.id) { { viewModel.decrement(activity.id) } }
                         val onIncrement = remember(activity.id) { { viewModel.increment(activity.id) } }
                         ActivitySelectorCard(

@@ -103,7 +103,7 @@ fun ClientListScreen(
                     ) {
                         items(clients, key = { it.id }, contentType = { "client" }) { client ->
                             val onEdit = remember(client.id) { { onEditClient(client.id) } }
-                            val onDelete = remember(client.id) { { pendingDelete = client } }
+                            val onDelete = remember(client) { { pendingDelete = client } }
                             ClientCard(client, onEdit = onEdit, onDelete = onDelete)
                         }
                     }

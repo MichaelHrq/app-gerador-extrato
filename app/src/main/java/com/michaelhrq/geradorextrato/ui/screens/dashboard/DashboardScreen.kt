@@ -132,10 +132,10 @@ fun DashboardScreen(
                         contentType = { "history_item" }
                     ) { record ->
                         val onCardClick = remember(record.id) { { onOpenServiceDetail(record.id) } }
-                        val onCardOpenPdf = remember(record.id) {
+                        val onCardOpenPdf = remember(record) {
                             { viewModel.withPdf(record) { file, _ -> onOpenPdf(file) } }
                         }
-                        val onCardSharePdf = remember(record.id) {
+                        val onCardSharePdf = remember(record) {
                             { viewModel.withPdf(record) { file, rec -> onSharePdf(file, rec) } }
                         }
                         ServiceHistoryCard(
