@@ -20,7 +20,10 @@ import com.michaelhrq.geradorextrato.pix.impl.EmvPixPayloadGenerator
 import com.michaelhrq.geradorextrato.pix.impl.ZxingQrCodeBitmapGenerator
 
 /** Contêiner real (Room + PIX EMV + ZXing + PdfDocument). Descoberto via `ServiceLoader`. */
-class RoomAppContainer(database: AppDatabase) : AppContainer {
+class RoomAppContainer(
+    database: AppDatabase,
+    applicationContext: Context? = null
+) : AppContainer {
     override val companyProfileRepository: CompanyProfileRepository =
         RoomCompanyProfileRepository(database.companyProfileDao())
     override val clientRepository: ClientRepository = RoomClientRepository(database.clientDao())
@@ -31,11 +34,11 @@ class RoomAppContainer(database: AppDatabase) : AppContainer {
     override val pixPayloadGenerator: PixPayloadGenerator = EmvPixPayloadGenerator()
     override val qrCodeBitmapGenerator: QrCodeBitmapGenerator = ZxingQrCodeBitmapGenerator()
     override val servicePdfGenerator: ServicePdfGenerator =
-        AndroidServicePdfGenerator(pixPayloadGenerator, qrCodeBitmapGenerator)
+        AndroidServicePdfGenerator(pixPayloadGenerator, qrCodeBitmapGenerator, applicationContext)
 }
 
 /** Construtor vazio público, exigido pelo `ServiceLoader`. */
 class RoomAppContainerFactory : AppContainerFactory {
     override fun create(applicationContext: Context): AppContainer =
-        RoomAppContainer(AppDatabase.getInstance(applicationContext))
+        RoomAppContainer(AppDatabase.getInstance(applicationContext), applicationContext)
 }

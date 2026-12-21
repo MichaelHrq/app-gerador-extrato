@@ -17,11 +17,23 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Rodar testes unitários
+        run: ./gradlew testDebugUnitTest
+
       - name: Gerar APK debug
         run: ./gradlew assembleDebug
 
-      - name: Publicar APK como artefato
+      - name: Gerar APK release (R8)
+        run: ./gradlew assembleRelease
+
+      - name: Publicar APK debug como artefato
         uses: actions/upload-artifact@v4
         with:
           name: app-gerador-extrato-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publicar APK release como artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-gerador-extrato-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
