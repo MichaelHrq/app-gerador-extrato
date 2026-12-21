@@ -59,13 +59,36 @@ class ValidatorsTest {
     @Test fun profile_cityRequired_andMustHaveAlnum() {
         assertTrue("city" in errorsOf { CompanyProfileValidator.validate(profile().copy(city = "   ")) })
         assertTrue("city" in errorsOf { CompanyProfileValidator.validate(profile().copy(city = "---")) })
+        assertTrue("city" in errorsOf { CompanyProfileValidator.validate(profile().copy(city = "-AM")) })
+        assertTrue("city" in errorsOf { CompanyProfileValidator.validate(profile().copy(city = " / SP ")) })
         CompanyProfileValidator.validate(profile().copy(city = "São Luís"))
+        CompanyProfileValidator.validate(profile().copy(city = "Manaus-AM"))
+    }
+
+    @Test fun profile_companyNameMustHaveAlnum() {
+        assertTrue("companyName" in errorsOf { CompanyProfileValidator.validate(profile().copy(companyName = "---")) })
+        assertTrue("companyName" in errorsOf { CompanyProfileValidator.validate(profile().copy(companyName = "!!!")) })
+    }
+
+    @Test fun profile_pixKeyRules() {
+        assertTrue("pixKey" in errorsOf { CompanyProfileValidator.validate(profile().copy(pixKey = "joão@email.com")) })
+        assertTrue("pixKey" in errorsOf { CompanyProfileValidator.validate(profile().copy(pixKey = "minha chave")) })
+        assertTrue("pixKey" in errorsOf { CompanyProfileValidator.validate(profile().copy(pixKey = "+")) })
+        assertTrue("pixKey" in errorsOf { CompanyProfileValidator.validate(profile().copy(pixKey = "+123")) })
+        assertTrue("pixKey" in errorsOf { CompanyProfileValidator.validate(profile().copy(pixKey = "+55 92 abc")) })
+        CompanyProfileValidator.validate(profile().copy(pixKey = "+5592991602490"))
+        CompanyProfileValidator.validate(profile().copy(pixKey = "+55 (92) 99160-2490"))
+        CompanyProfileValidator.validate(profile().copy(pixKey = "contato@empresa.com.br"))
     }
 
     @Test fun profile_formatRules() {
         assertTrue("cnpj" in errorsOf { CompanyProfileValidator.validate(profile().copy(cnpj = "123")) })
+        assertTrue("cnpj" in errorsOf { CompanyProfileValidator.validate(profile().copy(cnpj = "68.989.057/0001-07 abc")) })
         assertTrue("cep" in errorsOf { CompanyProfileValidator.validate(profile().copy(cep = "1234-567")) })
+        assertTrue("cep" in errorsOf { CompanyProfileValidator.validate(profile().copy(cep = "69021-530x")) })
         assertTrue("phone" in errorsOf { CompanyProfileValidator.validate(profile().copy(phone = "123")) })
+        assertTrue("phone" in errorsOf { CompanyProfileValidator.validate(profile().copy(phone = "(92) 99160-2490 tel")) })
+        assertTrue("phone" in errorsOf { CompanyProfileValidator.validate(profile().copy(phone = "92991602490" + "-".repeat(15))) })
         assertTrue("pixKey" in errorsOf { CompanyProfileValidator.validate(profile().copy(pixKey = "x".repeat(78))) })
         CompanyProfileValidator.validate(profile().copy(cnpj = "529.982.247-25"))
     }
@@ -80,6 +103,12 @@ class ValidatorsTest {
     @Test fun client_invalid() {
         val e = errorsOf { ClientValidator.validate(Client(name = " ", taxId = "123", phone = "1", location = "")) }
         assertEquals(setOf("name", "taxId", "phone", "location"), e.keys)
+        assertTrue("taxId" in errorsOf {
+            ClientValidator.validate(Client(name = "João", taxId = "529.982.247-25x", phone = "92991602490", location = "Manaus"))
+        })
+        assertTrue("phone" in errorsOf {
+            ClientValidator.validate(Client(name = "João", taxId = "529.982.247-25", phone = "tel 92991602490", location = "Manaus"))
+        })
     }
 
     // --- Atividade ---

@@ -64,17 +64,28 @@ class EmvPixPayloadGenerator : PixPayloadGenerator {
         if (key.isEmpty() || key.length > 77) {
             throw DomainException.PixGenerationException("Chave PIX deve ter de 1 a 77 caracteres.")
         }
+        if (key.startsWith("+")) {
+            val sanitized = "+" + key.filter { it in '0'..'9' }
+            if (!PLUS_PHONE_INPUT_REGEX.matches(key) || !PLUS_PHONE_SANITIZED_REGEX.matches(sanitized)) {
+                throw DomainException.PixGenerationException("Chave PIX de telefone inválida.")
+            }
+            return sanitized
+        }
+        if (!key.all { it.code in 0x21..0x7E }) {
+            throw DomainException.PixGenerationException(
+                "Chave PIX não pode conter espaços ou caracteres fora do padrão ASCII."
+            )
+        }
         val result = when {
             key.contains('@') -> key.lowercase(Locale.ROOT)
             UUID_REGEX.matches(key) -> key.lowercase(Locale.ROOT)
-            key.startsWith("+") -> "+" + key.filter { it in '0'..'9' }
             key.any { it == '.' || it == '/' || it == '-' } &&
                 key.filter { it in '0'..'9' }.length.let { it == 11 || it == 14 } &&
                 key.all { it in '0'..'9' || it == '.' || it == '/' || it == '-' } ->
                 key.filter { it in '0'..'9' }
             else -> key
         }
-        if (result.length > 77 || result.length < 1) {
+        if (result.length > 77 || result.isEmpty()) {
             throw DomainException.PixGenerationException("Chave PIX inválida.")
         }
         return result
@@ -96,6 +107,8 @@ class EmvPixPayloadGenerator : PixPayloadGenerator {
         const val MAX_CITY = 15
         val UUID_REGEX =
             Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+        val PLUS_PHONE_INPUT_REGEX = Regex("^\\+[0-9()\\-\\s]+$")
+        val PLUS_PHONE_SANITIZED_REGEX = Regex("^\\+[0-9]{10,15}$")
         val STATE_SUFFIX_REGEX = Regex("\\s*[-/]\\s*[A-Za-z]{2}$")
         val DIACRITICS = Regex("\\p{Mn}+")
         val NON_ALNUM_SPACE = Regex("[^A-Z0-9 ]")

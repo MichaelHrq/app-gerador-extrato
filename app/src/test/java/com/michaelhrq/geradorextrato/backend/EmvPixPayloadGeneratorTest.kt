@@ -80,11 +80,17 @@ class EmvPixPayloadGeneratorTest {
             request(-1L),
             request(100L, key = ""),
             request(100L, key = "x".repeat(78)),
-            request(100L, city = "---")
+            request(100L, key = "minha chave"),
+            request(100L, key = "joão@email.com"),
+            request(100L, key = "+"),
+            request(100L, key = "+123"),
+            request(100L, key = "+55 92 abc"),
+            request(100L, city = "---"),
+            request(100L, city = "-AM")
         ).forEach {
             try {
                 gen.generatePayload(it)
-                fail("esperava PixGenerationException")
+                fail("esperava PixGenerationException para $it")
             } catch (_: DomainException.PixGenerationException) {
             }
         }

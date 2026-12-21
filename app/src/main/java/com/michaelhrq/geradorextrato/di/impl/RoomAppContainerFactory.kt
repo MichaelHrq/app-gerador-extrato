@@ -26,7 +26,7 @@ class RoomAppContainer(database: AppDatabase) : AppContainer {
     override val clientRepository: ClientRepository = RoomClientRepository(database.clientDao())
     override val activityRepository: ActivityRepository = RoomActivityRepository(database.activityDao())
     override val serviceRepository: ServiceRepository = RoomServiceRepository(
-        database.serviceDao(), database.clientDao(), database.companyProfileDao()
+        database.serviceDao(), database.clientDao(), database.companyProfileDao(), database.activityDao()
     )
     override val pixPayloadGenerator: PixPayloadGenerator = EmvPixPayloadGenerator()
     override val qrCodeBitmapGenerator: QrCodeBitmapGenerator = ZxingQrCodeBitmapGenerator()
