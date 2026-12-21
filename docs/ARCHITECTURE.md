@@ -295,7 +295,7 @@ sequenceDiagram
 | `AppDestination.ACTIVITY_FORM_PATTERN` | `activities/form?activityId={activityId}` | Criação (`-1`) ou edição de atividade |
 | `AppDestination.SERVICE_CREATE` | `services/new` | Seleção de cliente, múltiplas atividades com controle `-/+` (`quantity >= 1`), radio `Orçamento`/`Recibo`, data (padrão hoje) e observações |
 | `AppDestination.SERVICE_CONFIRMATION` | `services/confirm` | Revisão final obrigatória antes de persistir e gerar o PDF A4 |
-| `AppDestination.SERVICE_DETAIL_PATTERN` | `services/{serviceId}` | Resumo de serviço emitido, visualização do PDF A4 (`PdfRenderer`) e botão de compartilhar no WhatsApp |
+| `AppDestination.SERVICE_DETAIL_PATTERN` | `services/{serviceId}` | Resumo de serviço emitido, visualização do PDF A4 (`AndroidPdfViewer` abrindo o arquivo em leitor externo via `Intent.ACTION_VIEW` + `FileProvider`) e botão de compartilhar no WhatsApp |
 
 ---
 
