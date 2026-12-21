@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Diretório principal para PDFs A4 persistidos internamente (filesDir/pdfs/) -->
+    <files-path
+        name="generated_pdfs"
+        path="pdfs/" />
+    <!-- Diretório auxiliar em cache caso utilizado em compartilhamentos temporários (cacheDir/pdfs/) -->
+    <cache-path
+        name="cached_pdfs"
+        path="pdfs/" />
+</paths>

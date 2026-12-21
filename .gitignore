@@ -1,0 +1,26 @@
+# Gradle & Android Studio
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+*.apk
+*.aab
+*.ap_
+*.dex
+captures/
+.externalNativeBuild/
+.cxx/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Keystores & Segredos (NUNCA versionar)
+*.jks
+*.keystore
+keystore.properties
+google-services.json
