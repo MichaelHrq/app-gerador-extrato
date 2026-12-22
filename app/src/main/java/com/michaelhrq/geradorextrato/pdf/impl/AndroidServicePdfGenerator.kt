@@ -2,7 +2,6 @@ package com.michaelhrq.geradorextrato.pdf.impl
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -27,8 +26,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Gerador de PDF A4 (595x842 pt) com tipografia Inter embutida, layout corporativo limpo,
- * logo condicional (sem espaço vazio quando ausente) e QR Code PIX estático (sem data de vencimento).
+ * Gerador de PDF A4 (595x842 pt) com tipografia Inter embutida, layout corporativo limpo
+ * (sem logo a partir da v1.2), máscaras de CPF/CNPJ/telefone/CEP e QR Code PIX estático.
  */
 class AndroidServicePdfGenerator(
     private val pixPayloadGenerator: PixPayloadGenerator,
@@ -44,10 +43,9 @@ class AndroidServicePdfGenerator(
             val target = prepareTarget(service, outputDirectory)
             // Gera o QR antes de abrir o documento: falha de PIX não deixa arquivo parcial.
             val qr = buildQr(service)
-            val logo = decodeLogoIfAvailable(service.companySnapshot.logoPath)
             val document = PdfDocument()
             try {
-                PageRenderer(document, service, qr, logo, fonts).render()
+                PageRenderer(document, service, qr, fonts).render()
                 FileOutputStream(target).use { document.writeTo(it) }
             } catch (e: DomainException) {
                 target.delete()
@@ -61,7 +59,6 @@ class AndroidServicePdfGenerator(
             } finally {
                 document.close()
                 qr.recycle()
-                logo?.recycle()
             }
             target
         }
@@ -94,27 +91,6 @@ class AndroidServicePdfGenerator(
         return qrCodeBitmapGenerator.generateQrCodeBitmap(payload, 512)
     }
 
-    /**
-     * Decodifica a logo com `inSampleSize` para limitar a no máximo ~512 px (proteção contra OOM).
-     * Retorna `null` se não houver caminho válido/legível — nesse caso a coluna da logo é omitida.
-     */
-    private fun decodeLogoIfAvailable(path: String?): Bitmap? {
-        if (path.isNullOrBlank()) return null
-        val file = File(path)
-        if (!file.isFile || !file.canRead()) return null
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        var sample = 1
-        while (bounds.outWidth / sample > MAX_LOGO_PX || bounds.outHeight / sample > MAX_LOGO_PX) {
-            sample *= 2
-        }
-        return BitmapFactory.decodeFile(
-            file.absolutePath,
-            BitmapFactory.Options().apply { inSampleSize = sample }
-        )
-    }
-
     private fun loadFonts(ctx: Context?): PdfFonts {
         val regular = loadTypeface(ctx, "fonts/Inter-Regular.ttf", Typeface.NORMAL)
         val medium = loadTypeface(ctx, "fonts/Inter-Medium.ttf", Typeface.NORMAL)
@@ -144,7 +120,6 @@ class AndroidServicePdfGenerator(
         private val doc: PdfDocument,
         private val service: ServiceRecord,
         private val qr: Bitmap,
-        private val logo: Bitmap?,
         private val fonts: PdfFonts
     ) {
         private var pageNumber = 0
@@ -161,7 +136,6 @@ class AndroidServicePdfGenerator(
             color = BORDER_LIGHT
         }
         private val qrPaint = Paint().apply { isFilterBitmap = false }
-        private val logoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true }
 
         fun render() {
             newPage()
@@ -321,16 +295,11 @@ class AndroidServicePdfGenerator(
             val company = service.companySnapshot
             val top = y
             val headerH = PdfLayoutSpec.HEADER_HEIGHT
-            val spec = PdfLayoutSpec.computeHeaderLayout(hasLogo = logo != null, top = top)
+            val spec = PdfLayoutSpec.computeHeaderLayout(top = top)
 
             drawCard(PdfLayoutSpec.MARGIN, top, PdfLayoutSpec.CONTENT_W, headerH)
 
-            // Logo apenas quando existir e for legível — sem coluna ou borda vazia caso ausente
-            if (logo != null && spec.logoBox != null) {
-                drawLogo(logo, spec.logoBox)
-            }
-
-            // Dados da empresa (expandem a partir da margem esquerda quando não há logo)
+            // Dados da empresa em largura total (v1.2: cabeçalho sempre sem logo)
             val compX = spec.companyLeft
             val compW = spec.companyWidth
 
@@ -338,10 +307,14 @@ class AndroidServicePdfGenerator(
             canvas.drawText(ellipsized(company.companyName, namePaint, compW), compX, top + 24f, namePaint)
 
             val metaPaint = newTextPaint(8.5f, fonts.regular, TEXT_SECONDARY)
-            val phoneText = ellipsized(company.phone, metaPaint, 110f)
+            val formattedPhone = PdfFormatters.formatPhone(company.phone)
+            val formattedCnpj = PdfFormatters.formatTaxId(company.cnpj)
+            val formattedCep = PdfFormatters.formatCep(company.cep)
+
+            val phoneText = ellipsized(formattedPhone, metaPaint, 110f)
             val phoneWidth = metaPaint.measureText(phoneText)
             val cnpjMaxW = (compW - phoneWidth - 10f).coerceAtLeast(90f)
-            canvas.drawText(ellipsized("CNPJ: ${company.cnpj}", metaPaint, cnpjMaxW), compX, top + 41f, metaPaint)
+            canvas.drawText(ellipsized("CNPJ: $formattedCnpj", metaPaint, cnpjMaxW), compX, top + 41f, metaPaint)
 
             val phoneRightPaint = newTextPaint(8.5f, fonts.medium, TEXT_SECONDARY, Paint.Align.RIGHT)
             canvas.drawText(phoneText, spec.companyRight, top + 41f, phoneRightPaint)
@@ -354,7 +327,7 @@ class AndroidServicePdfGenerator(
                 addrPaint
             )
 
-            canvas.drawText(ellipsized("CEP: ${company.cep}", metaPaint, compW), compX, top + 74f, metaPaint)
+            canvas.drawText(ellipsized("CEP: $formattedCep", metaPaint, compW), compX, top + 74f, metaPaint)
 
             // Coluna direita: Data de criação (sem data de vencimento)
             drawVLine(spec.dateDividerX, top + 12f, top + headerH - 12f, DIVIDER, 0.75f)
@@ -369,15 +342,6 @@ class AndroidServicePdfGenerator(
             )
 
             y = top + headerH + SECTION_GAP
-        }
-
-        private fun drawLogo(bmp: Bitmap, box: PdfLayoutSpec.RectBounds) {
-            val scale = minOf(box.width / bmp.width, box.height / bmp.height)
-            val drawW = bmp.width * scale
-            val drawH = bmp.height * scale
-            val l = box.left + (box.width - drawW) / 2f
-            val t = box.top + (box.height - drawH) / 2f
-            canvas.drawBitmap(bmp, null, RectF(l, t, l + drawW, t + drawH), logoPaint)
         }
 
         private fun drawClientCard() {
@@ -409,10 +373,12 @@ class AndroidServicePdfGenerator(
             canvas.drawText(ellipsized(client.name, namePaint, maxW), x, top + 32f, namePaint)
 
             val docPaint = newTextPaint(8.5f, fonts.regular, TEXT_SECONDARY)
-            val taxLine = if (client.phone.isNotBlank()) {
-                "CNPJ/CPF: ${client.taxId}   •   Tel: ${client.phone}"
+            val formattedTaxId = PdfFormatters.formatTaxId(client.taxId)
+            val formattedPhone = PdfFormatters.formatPhone(client.phone)
+            val taxLine = if (formattedPhone.isNotBlank()) {
+                "CNPJ/CPF: $formattedTaxId   •   Tel: $formattedPhone"
             } else {
-                "CNPJ/CPF: ${client.taxId}"
+                "CNPJ/CPF: $formattedTaxId"
             }
             canvas.drawText(ellipsized(taxLine, docPaint, maxW), x, top + 46f, docPaint)
 
@@ -609,7 +575,6 @@ class AndroidServicePdfGenerator(
     }
 
     private companion object {
-        const val MAX_LOGO_PX = 512
         const val CARD_RADIUS = 6f
         const val SECTION_GAP = 16f
 

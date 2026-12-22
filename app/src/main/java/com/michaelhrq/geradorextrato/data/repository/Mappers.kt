@@ -24,7 +24,7 @@ internal fun CompanyProfile.toEntity(nowMillis: Long) = CompanyProfileEntity(
     id = CompanyProfileEntity.SINGLETON_ID,
     companyName = companyName, cnpj = cnpj, address = address, city = city, cep = cep,
     agency = agency, checkingAccount = checkingAccount, bankName = bankName,
-    pixKey = pixKey, phone = phone, logoPath = logoPath, updatedAtEpochMillis = nowMillis
+    pixKey = pixKey, phone = phone, logoPath = null, updatedAtEpochMillis = nowMillis
 )
 
 internal fun ClientEntity.toDomain() = Client(
