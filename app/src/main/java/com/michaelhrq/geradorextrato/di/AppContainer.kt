@@ -1,6 +1,7 @@
 package com.michaelhrq.geradorextrato.di
 
 import android.content.Context
+import com.michaelhrq.geradorextrato.backup.DriveBackupManager
 import com.michaelhrq.geradorextrato.domain.repository.ActivityRepository
 import com.michaelhrq.geradorextrato.domain.repository.ClientRepository
 import com.michaelhrq.geradorextrato.domain.repository.CompanyProfileRepository
@@ -23,6 +24,13 @@ interface AppContainer {
     val pixPayloadGenerator: PixPayloadGenerator
     val qrCodeBitmapGenerator: QrCodeBitmapGenerator
     val servicePdfGenerator: ServicePdfGenerator
+
+    /**
+     * Gerenciador de backup criptografado no Google Drive (`appDataFolder`) — v1.2.
+     * Sobrescrito por `RoomAppContainer` (Issue #15) e `InMemoryAppContainer` (Issue #16).
+     */
+    val driveBackupManager: DriveBackupManager
+        get() = DriveBackupManager.Disabled
 }
 
 /**

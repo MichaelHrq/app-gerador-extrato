@@ -41,16 +41,27 @@ class ServiceLoaderAndPackagingIntegrationTest {
     }
 
     @Test
-    fun androidManifest_isStrictlyOffline_withSafeFileProviderAndWhatsAppQueries() {
+    fun androidManifest_declaresOnlyMinimalNetworkPermissions_withSafeFileProviderAndWhatsAppQueries() {
         val manifestFile = locateProjectFile("src/main/AndroidManifest.xml")
         val xml = manifestFile.readText()
 
-        assertFalse(
-            "App deve ser 100% offline e não pode declarar permissão INTERNET",
+        assertTrue(
+            "v1.2 requer permissão INTERNET para backup criptografado no Google Drive (appDataFolder)",
             xml.contains("android.permission.INTERNET")
         )
         assertTrue(
-            "android:allowBackup=\"false\" deve estar configurado para proteger dados locais",
+            "v1.2 requer ACCESS_NETWORK_STATE para constraint NetworkType.CONNECTED do WorkManager",
+            xml.contains("android.permission.ACCESS_NETWORK_STATE")
+        )
+        assertFalse(
+            "Não deve solicitar permissões amplas de armazenamento externo ou contatos",
+            xml.contains("READ_EXTERNAL_STORAGE") ||
+                xml.contains("WRITE_EXTERNAL_STORAGE") ||
+                xml.contains("GET_ACCOUNTS") ||
+                xml.contains("READ_CONTACTS")
+        )
+        assertTrue(
+            "android:allowBackup=\"false\" deve estar configurado para impedir backup automático sem criptografia",
             xml.contains("android:allowBackup=\"false\"")
         )
         assertTrue(
