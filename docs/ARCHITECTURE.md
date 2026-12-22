@@ -383,7 +383,7 @@ Todas as operações de `backupNow()`, worker noturno e `restoreLatestBackup()` 
 - **Download na restauração:**
   `GET https://www.googleapis.com/drive/v3/files/{fileId}?alt=media`
 - **Renovação silenciosa em `401 Unauthorized`:**
-  Chamar `Identity.getAuthorizationClient(context).clearToken(ClearTokenRequest.builder().setToken(expiredToken).build()).await()` e repetir `authorize(request).await()` silenciosamente uma vez; se exigir `hasResolution()`, gravar `lastErrorMessage` solicitando reconexão no Perfil e lançar `BackupException(BackupErrorKind.AUTH_REQUIRED, ...)`.
+  Chamar `GoogleAuthUtil.clearToken(context, expiredToken)` em `Dispatchers.IO` (na versão `play-services-auth:21.3.0`, em vez de `AuthorizationClient.clearToken(ClearTokenRequest)`) e repetir `authorize(request).await()` silenciosamente uma vez; se exigir `hasResolution()`, gravar `lastErrorMessage` solicitando reconexão no Perfil e lançar `BackupException(BackupErrorKind.AUTH_REQUIRED, ...)`.
 
 ### 6.5 Agendamento Diário Próximo das `00:00` com `WorkManager`
 1. **Cálculo puro do atraso inicial até a próxima meia-noite local (`ZoneId.systemDefault()`):**
