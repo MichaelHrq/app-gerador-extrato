@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -126,27 +128,54 @@ fun ProfileScreen(viewModel: ProfileViewModel, onBack: () -> Unit, onSaved: () -
     }
 }
 
+private sealed interface LogoPreviewState {
+    data object Empty : LogoPreviewState
+    data object Loading : LogoPreviewState
+    data class Loaded(val bitmap: ImageBitmap) : LogoPreviewState
+    data object Failed : LogoPreviewState
+}
+
 @Composable
 private fun LogoPicker(logoPath: String?, busy: Boolean, error: String?, onPick: () -> Unit, onRemove: () -> Unit) {
-    val preview by produceState<ImageBitmap?>(initialValue = null, logoPath) {
-        value = logoPath?.let { path ->
-            withContext(Dispatchers.IO) { BitmapFactory.decodeFile(path)?.asImageBitmap() }
+    val preview by produceState<LogoPreviewState>(
+        initialValue = if (logoPath == null) LogoPreviewState.Empty else LogoPreviewState.Loading,
+        key1 = logoPath
+    ) {
+        if (logoPath == null) {
+            value = LogoPreviewState.Empty
+        } else {
+            value = LogoPreviewState.Loading
+            val decoded = withContext(Dispatchers.IO) { decodeLogoPreview(logoPath) }
+            value = if (decoded != null) LogoPreviewState.Loaded(decoded) else LogoPreviewState.Failed
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val bitmap = preview
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap,
-                contentDescription = "Pré-visualização da logo da empresa",
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(120.dp)
-            )
-        } else {
-            Text(
-                if (logoPath == null) "Nenhuma logo selecionada." else "Não foi possível exibir a logo atual.",
-                style = MaterialTheme.typography.bodyMedium
-            )
+        when (val state = preview) {
+            is LogoPreviewState.Loaded -> {
+                Image(
+                    bitmap = state.bitmap,
+                    contentDescription = "Pré-visualização da logo da empresa",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(120.dp)
+                )
+            }
+            LogoPreviewState.Loading -> {
+                Box(modifier = Modifier.size(120.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                }
+            }
+            LogoPreviewState.Empty -> {
+                Text(
+                    "Nenhuma logo selecionada.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            LogoPreviewState.Failed -> {
+                Text(
+                    "Não foi possível exibir a logo atual.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onPick, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -168,4 +197,19 @@ private fun LogoPicker(logoPath: String?, busy: Boolean, error: String?, onPick:
             )
         }
     }
+}
+
+/** Decodifica o preview fora da main thread aplicando subsampling de segurança para logos antigas grandes. */
+private fun decodeLogoPreview(path: String): ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    val sample = LogoResizeSpec.calculateInSampleSize(
+        srcWidth = bounds.outWidth,
+        srcHeight = bounds.outHeight,
+        reqWidth = LogoResizeSpec.MAX_WIDTH_PX,
+        reqHeight = LogoResizeSpec.MAX_HEIGHT_PX
+    )
+    return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+        ?.asImageBitmap()
 }

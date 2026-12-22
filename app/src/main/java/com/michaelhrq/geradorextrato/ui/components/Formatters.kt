@@ -13,14 +13,32 @@ const val MAX_QUANTITY = 100_000
 object Formatters {
 
     private val dateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    private val validCharsRegex = Regex("[0-9.,]+")
+    private val groupedThousandsRegex = Regex("\\d{1,3}(\\.\\d{3})+")
+    private val dotDecimalRegex = Regex("\\d+\\.\\d{1,2}")
 
-    /** `15000` -> `R$ 150,00`; `123456789` -> `R$ 1.234.567,89`. */
+    /**
+     * Formata centavos em BRL sem instanciar `NumberFormat`/`Locale` nem listas intermediárias.
+     * `15000` -> `R$ 150,00`; `123456789` -> `R$ 1.234.567,89`.
+     */
     fun formatCurrency(cents: Long): String {
         val negative = cents < 0
         val abs = if (cents == Long.MIN_VALUE) Long.MAX_VALUE else Math.abs(cents)
-        val reais = (abs / 100).toString().reversed().chunked(3).joinToString(".").reversed()
-        val rest = (abs % 100).toString().padStart(2, '0')
-        return (if (negative) "-" else "") + "R$ $reais,$rest"
+        val reaisStr = (abs / 100).toString()
+        val rest = (abs % 100).toInt()
+
+        val sb = StringBuilder(reaisStr.length + 10)
+        if (negative) sb.append('-')
+        sb.append("R$ ")
+        val len = reaisStr.length
+        for (i in 0 until len) {
+            if (i > 0 && (len - i) % 3 == 0) sb.append('.')
+            sb.append(reaisStr[i])
+        }
+        sb.append(',')
+        if (rest < 10) sb.append('0')
+        sb.append(rest)
+        return sb.toString()
     }
 
     /** `15000` -> `150,00` (sem símbolo), usado para preencher o campo de edição de preço. */
@@ -33,7 +51,7 @@ object Formatters {
      */
     fun parseCurrencyToCents(input: String): Long? {
         val text = input.replace("R$", "").replace(" ", "").replace("\u00A0", "")
-        if (text.isEmpty() || !text.matches(Regex("[0-9.,]+"))) return null
+        if (text.isEmpty() || !validCharsRegex.matches(text)) return null
 
         val intPart: String
         val decPart: String
@@ -42,15 +60,15 @@ object Formatters {
             val idx = text.indexOf(',')
             val rawInt = text.substring(0, idx)
             decPart = text.substring(idx + 1)
-            if (rawInt.contains('.') && !rawInt.matches(Regex("\\d{1,3}(\\.\\d{3})+"))) return null
+            if (rawInt.contains('.') && !groupedThousandsRegex.matches(rawInt)) return null
             intPart = rawInt.replace(".", "")
         } else if (text.contains('.')) {
             when {
-                text.matches(Regex("\\d{1,3}(\\.\\d{3})+")) -> {
+                groupedThousandsRegex.matches(text) -> {
                     intPart = text.replace(".", "")
                     decPart = ""
                 }
-                text.matches(Regex("\\d+\\.\\d{1,2}")) -> {
+                dotDecimalRegex.matches(text) -> {
                     intPart = text.substringBefore('.')
                     decPart = text.substringAfter('.')
                 }

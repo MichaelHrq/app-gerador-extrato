@@ -2,15 +2,16 @@ package com.michaelhrq.geradorextrato.ui.screens.service
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.michaelhrq.geradorextrato.domain.model.Client
 import com.michaelhrq.geradorextrato.domain.model.DocumentType
 import com.michaelhrq.geradorextrato.ui.components.AppScaffold
 import com.michaelhrq.geradorextrato.ui.components.EmptyView
@@ -76,6 +78,10 @@ fun ServiceCreateScreen(
     val form by viewModel.form.collectAsStateWithLifecycle()
     var showDatePicker by remember { mutableStateOf(false) }
 
+    val formattedTotal = remember(form.totalCents) { Formatters.formatCurrency(form.totalCents) }
+    val formattedDate = remember(form.serviceDate) { Formatters.formatDate(form.serviceDate) }
+    val selectedById = remember(form.selected) { form.selected.associateBy { it.activity.id } }
+
     AppScaffold(
         title = "Registrar serviço",
         onBack = onBack,
@@ -92,7 +98,7 @@ fun ServiceCreateScreen(
                         Column {
                             Text("Total", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(
-                                Formatters.formatCurrency(form.totalCents),
+                                formattedTotal,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -113,152 +119,172 @@ fun ServiceCreateScreen(
         when {
             form.loading -> LoadingView(Modifier.padding(padding))
             form.loadError != null -> ErrorView(form.loadError!!, viewModel::retryLoad, Modifier.padding(padding))
-            else -> Column(
-                Modifier
+            else -> LazyColumn(
+                modifier = Modifier
                     .padding(padding)
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                    .imePadding(),
+                contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 if (form.profileMissing) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                "Perfil da empresa não configurado",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                            Text(
-                                "Cadastre o perfil da empresa antes de finalizar o serviço.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                            Button(onClick = onGoToProfile, modifier = Modifier.heightIn(min = 48.dp)) {
-                                Text("Configurar perfil")
+                    item(key = "profile_missing", contentType = "banner") {
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "Perfil da empresa não configurado",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                Text(
+                                    "Cadastre o perfil da empresa antes de finalizar o serviço.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                Button(onClick = onGoToProfile, modifier = Modifier.heightIn(min = 48.dp)) {
+                                    Text("Configurar perfil")
+                                }
                             }
                         }
                     }
                 }
 
                 // 1. Tipo de documento (Radio)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SectionTitle("Tipo de documento")
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        DocumentType.entries.forEach { type ->
-                            Row(
-                                Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .selectable(
-                                        selected = form.documentType == type,
-                                        onClick = { viewModel.setDocumentType(type) },
-                                        role = Role.RadioButton
+                item(key = "doc_type", contentType = "doc_type") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SectionTitle("Tipo de documento")
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .selectableGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            DocumentType.entries.forEach { type ->
+                                Row(
+                                    Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .selectable(
+                                            selected = form.documentType == type,
+                                            onClick = { viewModel.setDocumentType(type) },
+                                            role = Role.RadioButton
+                                        )
+                                        .padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(selected = form.documentType == type, onClick = null)
+                                    Text(
+                                        type.displayLabel,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        modifier = Modifier.padding(start = 8.dp)
                                     )
-                                    .padding(horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(selected = form.documentType == type, onClick = null)
-                                Text(
-                                    type.displayLabel,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    modifier = Modifier.padding(start = 8.dp)
-                                )
+                                }
                             }
                         }
                     }
                 }
 
                 // 2. Data do serviço (padrão hoje)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SectionTitle("Data do serviço")
-                    OutlinedButton(
-                        onClick = { showDatePicker = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                    ) {
-                        Icon(Icons.Filled.CalendarToday, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                        Text(Formatters.formatDate(form.serviceDate))
+                item(key = "service_date", contentType = "date") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SectionTitle("Data do serviço")
+                        OutlinedButton(
+                            onClick = { showDatePicker = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Icon(Icons.Filled.CalendarToday, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                            Text(formattedDate)
+                        }
                     }
                 }
 
                 // 3. Cliente (obrigatório)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle("Cliente")
-                    if (form.clients.isEmpty()) {
-                        EmptyView(
-                            title = "Nenhum cliente cadastrado",
-                            message = "Cadastre um cliente para selecioná-lo aqui.",
-                            actionLabel = "Cadastrar cliente",
-                            onAction = onGoToNewClient
-                        )
-                    } else {
-                        ClientDropdown(
-                            clients = form.clients,
-                            selected = form.selectedClient,
-                            errorText = form.clientError,
-                            onSelect = viewModel::selectClient
-                        )
+                item(key = "client_selector", contentType = "client") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionTitle("Cliente")
+                        if (form.clients.isEmpty()) {
+                            EmptyView(
+                                title = "Nenhum cliente cadastrado",
+                                message = "Cadastre um cliente para selecioná-lo aqui.",
+                                actionLabel = "Cadastrar cliente",
+                                onAction = onGoToNewClient
+                            )
+                        } else {
+                            ClientDropdown(
+                                clients = form.clients,
+                                selected = form.selectedClient,
+                                errorText = form.clientError,
+                                onSelect = viewModel::selectClient
+                            )
+                        }
                     }
                 }
 
                 // 4. Atividades (1 ou mais, com quantidade >= 1 e subtotal)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle("Atividades")
-                    if (form.itemsError != null) {
-                        Text(
-                            form.itemsError!!,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                        )
+                item(key = "activities_header", contentType = "header") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SectionTitle("Atividades")
+                        if (form.itemsError != null) {
+                            Text(
+                                form.itemsError!!,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                            )
+                        }
                     }
-                    if (form.activities.isEmpty()) {
+                }
+
+                if (form.activities.isEmpty()) {
+                    item(key = "empty_activities", contentType = "empty") {
                         EmptyView(
                             title = "Nenhuma atividade cadastrada",
                             message = "Cadastre atividades no catálogo para incluir no serviço.",
                             actionLabel = "Cadastrar atividade",
                             onAction = onGoToNewActivity
                         )
-                    } else {
-                        val selectedById = form.selected.associateBy { it.activity.id }
-                        form.activities.forEach { activity ->
-                            val selectedItem = selectedById[activity.id]
-                            ActivitySelectorCard(
-                                description = activity.description,
-                                unitPriceCents = activity.unitPriceCents,
-                                selected = selectedItem != null,
-                                quantity = selectedItem?.quantity ?: 1,
-                                subtotalCents = selectedItem?.subtotalCents ?: activity.unitPriceCents,
-                                onToggle = { viewModel.toggleActivity(activity) },
-                                onDecrement = { viewModel.decrement(activity.id) },
-                                onIncrement = { viewModel.increment(activity.id) }
-                            )
-                        }
+                    }
+                } else {
+                    items(
+                        items = form.activities,
+                        key = { it.id },
+                        contentType = { "activity_selector" }
+                    ) { activity ->
+                        val selectedItem = selectedById[activity.id]
+                        val onToggle = remember(activity) { { viewModel.toggleActivity(activity) } }
+                        val onDecrement = remember(activity.id) { { viewModel.decrement(activity.id) } }
+                        val onIncrement = remember(activity.id) { { viewModel.increment(activity.id) } }
+                        ActivitySelectorCard(
+                            description = activity.description,
+                            unitPriceCents = activity.unitPriceCents,
+                            selected = selectedItem != null,
+                            quantity = selectedItem?.quantity ?: 1,
+                            subtotalCents = selectedItem?.subtotalCents ?: activity.unitPriceCents,
+                            onToggle = onToggle,
+                            onDecrement = onDecrement,
+                            onIncrement = onIncrement
+                        )
                     }
                 }
 
                 // 5. Observações (opcional)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SectionTitle("Observações (opcional)")
-                    FormTextField(
-                        label = "Descrição ou observações do serviço",
-                        value = form.notes,
-                        onValueChange = viewModel::setNotes,
-                        singleLine = false,
-                        minLines = 3,
-                        imeAction = ImeAction.Done
-                    )
+                item(key = "notes", contentType = "notes") {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SectionTitle("Observações (opcional)")
+                        FormTextField(
+                            label = "Descrição ou observações do serviço",
+                            value = form.notes,
+                            onValueChange = viewModel::setNotes,
+                            singleLine = false,
+                            minLines = 3,
+                            imeAction = ImeAction.Done
+                        )
+                    }
                 }
             }
         }
@@ -292,8 +318,8 @@ fun ServiceCreateScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ClientDropdown(
-    clients: List<com.michaelhrq.geradorextrato.domain.model.Client>,
-    selected: com.michaelhrq.geradorextrato.domain.model.Client?,
+    clients: List<Client>,
+    selected: Client?,
     errorText: String?,
     onSelect: (Long) -> Unit
 ) {
@@ -341,6 +367,9 @@ private fun ActivitySelectorCard(
     onDecrement: () -> Unit,
     onIncrement: () -> Unit
 ) {
+    val formattedUnit = remember(unitPriceCents) { Formatters.formatCurrency(unitPriceCents) }
+    val formattedSubtotal = remember(subtotalCents) { Formatters.formatCurrency(subtotalCents) }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -353,7 +382,7 @@ private fun ActivitySelectorCard(
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
                     Text(description, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Unitário: ${Formatters.formatCurrency(unitPriceCents)}",
+                        "Unitário: $formattedUnit",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -380,7 +409,7 @@ private fun ActivitySelectorCard(
                         }
                     }
                     Text(
-                        "Subtotal: ${Formatters.formatCurrency(subtotalCents)}",
+                        "Subtotal: $formattedSubtotal",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold
                     )

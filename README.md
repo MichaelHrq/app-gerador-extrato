@@ -17,6 +17,13 @@ Aplicativo Android **100% offline** para emissão de **Orçamentos** e **Recibos
 - **Confirmação e Emissão:** revisão obrigatória dos dados antes de persistir snapshots imutáveis, geração de **PDF A4 sem data de vencimento** (`595 x 842 pt`) com **QR Code PIX (BR Code / EMV + CRC16-CCITT)** e envio nativo gratuito via **WhatsApp** (`Intent.ACTION_SEND` + `FileProvider`).
 - **Privacidade offline:** não declara a permissão `android.permission.INTERNET` e mantém `android:allowBackup="false"`.
 
+### Novidades da v1.1
+
+- **PDF A4 corporativo com fonte Inter:** redesign do documento com fonte **Inter v4.1** embutida no APK (`app/src/main/assets/fonts/`), funcionando 100% offline.
+- **Correção da coluna `DESCRIÇÃO`:** ajuste de alinhamento e largura na tabela de atividades do PDF para evitar quebras e cortes indevidos.
+- **Logo adaptável e otimizada:** ocultação automática da coluna da logo no cabeçalho do PDF quando não cadastrada, e redimensionamento proporcional automático ao salvar (máx. **`300x180 px`**) preservando snapshots históricos.
+- **Fluidez no Jetpack Compose:** otimizações de scroll e navegação em listas e telas do app.
+
 ## Stack Técnica
 
 | Camada / Recurso | Tecnologia | Versão |
@@ -38,15 +45,19 @@ Aplicativo Android **100% offline** para emissão de **Orçamentos** e **Recibos
 Certifique-se de que a variável de ambiente `ANDROID_HOME` está apontando para o seu Android SDK antes de rodar os comandos.
 
 ```powershell
-# Compilar, rodar testes unitários e gerar APK de debug
+# Compilar, rodar os 70 testes unitários e gerar APK de debug
 .\gradlew.bat compileDebugKotlin testDebugUnitTest assembleDebug --no-daemon
+
+# Gerar APK de release (R8 + shrinkResources, recomendado para uso real)
+.\gradlew.bat assembleRelease --no-daemon
 ```
 
-O APK de debug é gerado em:
+Os APKs são gerados em:
 
-```text
-app/build/outputs/apk/debug/app-debug.apk
-```
+- **Release (recomendado — ~2,42 MB, assinado com chave debug para teste direto):** `app/build/outputs/apk/release/app-release.apk` — traz máxima fluidez no Jetpack Compose por conta do R8 e redução de recursos (`shrinkResources`).
+- **Debug:** `app/build/outputs/apk/debug/app-debug.apk`
+
+> Para baixar pelo GitHub Actions (`.github/workflows/build-apk.yml`): acesse a aba **Actions** do repositório, abra a execução mais recente do workflow **Build APK** e baixe o artefato **`app-gerador-extrato-release-apk`** (ou `app-gerador-extrato-apk` para a versão debug).
 
 ## Estrutura de Pacotes
 

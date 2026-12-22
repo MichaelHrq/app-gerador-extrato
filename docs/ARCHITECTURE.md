@@ -369,7 +369,8 @@ Medidas extraídas diretamente do stream vetorial do arquivo de referência `Orc
   - Fundo de Observações (`OBS_BG`): `#F9F9F9` (`Color.rgb(249, 249, 249)`)
   - Divisor Vertical do Rodapé (`DIVIDER_GRAY`): `#CCCCCC` (`Color.rgb(204, 204, 204)`, `1 pt`)
   - Branco (`WHITE`): `#FFFFFF`
-- **Tipografia:** `Typeface.SANS_SERIF` (`NORMAL` e `BOLD`), `Paint.isAntiAlias = true`.
+- **Tipografia (v1.1):** fonte **Inter v4.1** embutida offline em `app/src/main/assets/fonts/` (regular/bold, especificada em `PdfLayoutSpec`), com `Paint.isAntiAlias = true`.
+- **Cabeçalho adaptável (v1.1):** quando não há logo cadastrada, a coluna da logo é ocultada automaticamente e os dados da empresa ocupam a largura disponível; a coluna `DESCRIÇÃO` da tabela de atividades também foi ajustada para evitar cortes e quebras indevidas.
 
 ### Esquema Visual e Coordenadas em Pontos (`pt`)
 
@@ -497,7 +498,8 @@ Implementada pelo **Front-end (Issue #3)** em `share/impl/AndroidWhatsAppPdfShar
 | Geração de PDF A4 | `android.graphics.pdf.PdfDocument` nativo | iText 7 (AGPL/pago) ou PDFBox-Android (~8 MB) | Custo zero de licença, zero aumento de APK e fidelidade total por coordenadas em pontos (`595 x 842 pt`). |
 | Geração de QR Code | `com.google.zxing:core` (`3.5.3`, ~580 KB, Apache 2.0) | `zxing-android-embedded` ou ML Kit | Precisamos apenas codificar texto EMV em `BitMatrix` -> `Bitmap` offline, sem permissões ou Activities de câmera. |
 | Injeção de dependências | `AppContainer` + `java.util.ServiceLoader` | Hilt / Dagger / Koin | Zero tempo extra de compilação KSP/KAPT, zero magia de código gerado e desacoplamento total entre as branches `#2` e `#3`. |
-| Logo da empresa | Cópia do arquivo selecionado para `filesDir/company_logo/logo.png` | Salvar a `content://` URI retornada pela galeria | URIs do Photo Picker expiram após reinício do app; copiar uma versão redimensionada (`<= 512x512 px`) garante funcionamento offline permanente. |
+| Logo da empresa | Cópia redimensionada (`LogoResizeSpec`, máx. `300x180 px`) em `filesDir/company_logo/` sem remover prematuramente snapshots históricos | Salvar a `content://` URI retornada pela galeria | URIs do Photo Picker expiram após reinício do app; copiar uma versão redimensionada proporcionalmente (`<= 300x180 px`) garante funcionamento offline permanente, menor uso de memória e integridade dos documentos já emitidos. |
+| Build release com R8 | `isMinifyEnabled = true`, `isShrinkResources = true` e `app/proguard-rules.pro` (assinado com chave debug para teste direto) | Distribuir apenas APK `debug` | O APK `release` (~2,42 MB) entrega fluidez máxima no Jetpack Compose; as regras em `proguard-rules.pro` preservam `ServiceLoader`/`RoomAppContainerFactory`, Room (`@Entity`, `@Dao`, `RoomDatabase`), modelos de domínio (`valueOf`) e ZXing. |
 
 ---
 
