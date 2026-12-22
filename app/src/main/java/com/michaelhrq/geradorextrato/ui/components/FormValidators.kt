@@ -1,5 +1,6 @@
 package com.michaelhrq.geradorextrato.ui.components
 
+import com.michaelhrq.geradorextrato.domain.format.DocumentFormatContract
 import com.michaelhrq.geradorextrato.domain.model.ActivityItem
 import com.michaelhrq.geradorextrato.domain.model.Client
 import com.michaelhrq.geradorextrato.domain.model.CompanyProfile
@@ -41,7 +42,11 @@ object FormValidators {
         return if (d.length in allowed) null else message
     }
 
-    private fun phone(value: String) = digits(value, setOf(10, 11), "Informe o telefone com DDD (10 ou 11 dígitos).")
+    private fun phone(value: String) = digits(
+        value,
+        setOf(DocumentFormatContract.LANDLINE_PHONE_DIGITS, DocumentFormatContract.MOBILE_PHONE_DIGITS),
+        "Informe o telefone com DDD (10 ou 11 dígitos)."
+    )
 
     private fun cityOrNull(value: String): String? {
         val base = text(value, 60)
@@ -70,10 +75,14 @@ object FormValidators {
     ): Map<String, String> {
         val errors = linkedMapOf<String, String>()
         companyNameOrNull(companyName)?.let { errors["companyName"] = it }
-        digits(cnpj, setOf(11, 14), "Informe o CNPJ com 14 dígitos (ou CPF com 11).")?.let { errors["cnpj"] = it }
+        digits(
+            cnpj,
+            setOf(DocumentFormatContract.CPF_DIGITS, DocumentFormatContract.CNPJ_DIGITS),
+            "Informe o CNPJ com 14 dígitos (ou CPF com 11)."
+        )?.let { errors["cnpj"] = it }
         text(address, 160)?.let { errors["address"] = it }
         cityOrNull(city)?.let { errors["city"] = it }
-        digits(cep, setOf(8), "O CEP deve ter 8 dígitos.")?.let { errors["cep"] = it }
+        digits(cep, setOf(DocumentFormatContract.CEP_DIGITS), "O CEP deve ter 8 dígitos.")?.let { errors["cep"] = it }
         text(agency, 20)?.let { errors["agency"] = it }
         text(checkingAccount, 30)?.let { errors["checkingAccount"] = it }
         text(bankName, 100)?.let { errors["bankName"] = it }
@@ -90,7 +99,11 @@ object FormValidators {
     fun validateClient(name: String, taxId: String, phone: String, location: String): Map<String, String> {
         val errors = linkedMapOf<String, String>()
         text(name, 120)?.let { errors["name"] = it }
-        digits(taxId, setOf(11, 14), "Informe CPF (11 dígitos) ou CNPJ (14 dígitos).")?.let { errors["taxId"] = it }
+        digits(
+            taxId,
+            setOf(DocumentFormatContract.CPF_DIGITS, DocumentFormatContract.CNPJ_DIGITS),
+            "Informe CPF (11 dígitos) ou CNPJ (14 dígitos)."
+        )?.let { errors["taxId"] = it }
         phone(phone)?.let { errors["phone"] = it }
         text(location, 160)?.let { errors["location"] = it }
         return errors

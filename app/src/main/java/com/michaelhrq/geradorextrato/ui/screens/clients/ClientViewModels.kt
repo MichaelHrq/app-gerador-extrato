@@ -6,6 +6,7 @@ import com.michaelhrq.geradorextrato.domain.error.DomainException
 import com.michaelhrq.geradorextrato.domain.model.Client
 import com.michaelhrq.geradorextrato.domain.repository.ClientRepository
 import com.michaelhrq.geradorextrato.ui.components.FormValidators
+import com.michaelhrq.geradorextrato.ui.components.Formatters
 import com.michaelhrq.geradorextrato.ui.components.LoadState
 import com.michaelhrq.geradorextrato.ui.components.toUserMessage
 import kotlin.coroutines.cancellation.CancellationException
@@ -109,7 +110,13 @@ class ClientFormViewModel(
                 } else {
                     original = client
                     _state.update {
-                        it.copy(loading = false, name = client.name, taxId = client.taxId, phone = client.phone, location = client.location)
+                        it.copy(
+                            loading = false,
+                            name = client.name,
+                            taxId = Formatters.sanitizeTaxIdInput(client.taxId),
+                            phone = Formatters.sanitizePhoneInput(client.phone),
+                            location = client.location
+                        )
                     }
                 }
             } catch (e: CancellationException) {
@@ -124,8 +131,8 @@ class ClientFormViewModel(
         _state.update { s ->
             val updated = when (key) {
                 "name" -> s.copy(name = value)
-                "taxId" -> s.copy(taxId = value)
-                "phone" -> s.copy(phone = value)
+                "taxId" -> s.copy(taxId = Formatters.sanitizeTaxIdInput(value))
+                "phone" -> s.copy(phone = Formatters.sanitizePhoneInput(value))
                 "location" -> s.copy(location = value)
                 else -> s
             }

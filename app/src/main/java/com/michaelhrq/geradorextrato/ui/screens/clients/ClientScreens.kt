@@ -160,7 +160,7 @@ fun ClientFormScreen(viewModel: ClientFormViewModel, isEdit: Boolean, onBack: ()
                 val e = state.errors
                 FormTextField("Nome", state.name, { viewModel.onFieldChange("name", it) }, errorText = e["name"])
                 FormTextField("CPF ou CNPJ", state.taxId, { viewModel.onFieldChange("taxId", it) }, errorText = e["taxId"], keyboardType = KeyboardType.Number)
-                FormTextField("Telefone", state.phone, { viewModel.onFieldChange("phone", it) }, errorText = e["phone"], keyboardType = KeyboardType.Phone)
+                FormTextField("Telefone", state.phone, { viewModel.onFieldChange("phone", it) }, errorText = e["phone"], keyboardType = KeyboardType.Number)
                 FormTextField("Localização", state.location, { viewModel.onFieldChange("location", it) }, errorText = e["location"], imeAction = ImeAction.Done)
                 Button(
                     onClick = viewModel::save,
