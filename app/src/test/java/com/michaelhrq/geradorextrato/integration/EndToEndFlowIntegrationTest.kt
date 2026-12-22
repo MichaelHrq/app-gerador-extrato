@@ -21,7 +21,6 @@ import com.michaelhrq.geradorextrato.ui.screens.activities.ActivityListViewModel
 import com.michaelhrq.geradorextrato.ui.screens.clients.ClientFormViewModel
 import com.michaelhrq.geradorextrato.ui.screens.clients.ClientListViewModel
 import com.michaelhrq.geradorextrato.ui.screens.dashboard.DashboardViewModel
-import com.michaelhrq.geradorextrato.ui.screens.profile.LogoStore
 import com.michaelhrq.geradorextrato.ui.screens.profile.ProfileViewModel
 import com.michaelhrq.geradorextrato.ui.screens.service.PdfProvider
 import com.michaelhrq.geradorextrato.ui.screens.service.ServiceDetailViewModel
@@ -86,10 +85,8 @@ class EndToEndFlowIntegrationTest {
         val serviceRepo = InMemoryServiceRepository(profileRepo, clientRepo, clientRepo)
         val pdfProvider = PdfProvider(serviceRepo, deterministicPdfGenerator, tempFolder.root)
 
-        // 1. Perfil da empresa (sem logo opcional)
-        val profileVm = ProfileViewModel(profileRepo, object : LogoStore {
-            override suspend fun importLogo(sourceUri: String): String = "/internal/logo.png"
-        })
+        // 1. Perfil da empresa
+        val profileVm = ProfileViewModel(profileRepo)
         advanceUntilIdle()
         profileVm.onFieldChange("companyName", "Silvestre Climatização")
         profileVm.onFieldChange("cnpj", "68.989.057/0001-07")

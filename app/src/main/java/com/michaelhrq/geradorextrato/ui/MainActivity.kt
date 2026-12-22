@@ -11,7 +11,6 @@ import com.michaelhrq.geradorextrato.share.WhatsAppPdfSharer
 import com.michaelhrq.geradorextrato.share.impl.AndroidPdfViewer
 import com.michaelhrq.geradorextrato.share.impl.AndroidWhatsAppPdfSharer
 import com.michaelhrq.geradorextrato.ui.components.toUserMessage
-import com.michaelhrq.geradorextrato.ui.screens.profile.AndroidLogoStore
 import com.michaelhrq.geradorextrato.ui.theme.GeradorExtratoTheme
 import java.io.File
 import java.util.ServiceLoader
@@ -32,7 +31,6 @@ class MainActivity : ComponentActivity() {
 
     private val sharer: WhatsAppPdfSharer by lazy { AndroidWhatsAppPdfSharer(this) }
     private val pdfViewer: AndroidPdfViewer by lazy { AndroidPdfViewer(this) }
-    private val logoStore by lazy { AndroidLogoStore(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,7 +40,6 @@ class MainActivity : ComponentActivity() {
             GeradorExtratoTheme {
                 AppNavHost(
                     container = appContainer,
-                    logoStore = logoStore,
                     pdfOutputDirectory = pdfDir,
                     onOpenPdf = { file ->
                         try {
