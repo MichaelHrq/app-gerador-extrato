@@ -41,7 +41,7 @@ class RoomServiceRepositoryTest {
                     id = 1, companyName = "Silvestre", cnpj = "68.989.057/0001-07",
                     address = "Rua A", city = "Manaus", cep = "69021-530",
                     agency = "0001", checkingAccount = "12345-6", bankName = "Banco X",
-                    pixKey = "68989057000107", phone = "92991602490", logoPath = null,
+                    pixKey = "68989057000107", phone = "92991602490", logoPath = "/legacy/company_logo/logo.png",
                     updatedAtEpochMillis = 1L
                 )
             ),
@@ -79,6 +79,7 @@ class RoomServiceRepositoryTest {
         assertNull(saved.items[2].activityId)
         assertNull(saved.items[3].activityId)
         assertEquals(28000L, saved.totalAmountCents)
+        assertNull(saved.companySnapshot.logoPath)
     }
 
     private class FakeServiceDao : ServiceDao() {

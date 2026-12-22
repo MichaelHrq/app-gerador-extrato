@@ -15,9 +15,6 @@ internal object PdfLayoutSpec {
     const val HEADER_HEIGHT = 90f
     const val HEADER_INNER_PAD = 14f
     const val HEADER_DATE_W = 114f
-    const val LOGO_BOX_W = 92f
-    const val LOGO_BOX_H = 62f
-    const val LOGO_GAP = 14f
 
     const val TABLE_CELL_PAD_X = 8f
 
@@ -66,29 +63,14 @@ internal object PdfLayoutSpec {
         val allColumns: List<ColumnSpan> get() = listOf(qty, description, unitPrice, lineTotal)
     }
 
-    fun computeHeaderLayout(hasLogo: Boolean, top: Float = 0f): HeaderLayout {
+    fun computeHeaderLayout(top: Float = 0f): HeaderLayout {
         val dateDividerX = CONTENT_RIGHT - HEADER_DATE_W
         val dateCenterX = dateDividerX + HEADER_DATE_W / 2f
         val companyRightLimit = dateDividerX - HEADER_INNER_PAD
-
-        if (!hasLogo) {
-            val companyLeft = MARGIN + HEADER_INNER_PAD
-            return HeaderLayout(
-                hasLogo = false,
-                logoBox = null,
-                companyLeft = companyLeft,
-                companyWidth = companyRightLimit - companyLeft,
-                dateDividerX = dateDividerX,
-                dateCenterX = dateCenterX
-            )
-        }
-
-        val logoLeft = MARGIN + HEADER_INNER_PAD
-        val logoTop = top + (HEADER_HEIGHT - LOGO_BOX_H) / 2f
-        val companyLeft = logoLeft + LOGO_BOX_W + LOGO_GAP
+        val companyLeft = MARGIN + HEADER_INNER_PAD
         return HeaderLayout(
-            hasLogo = true,
-            logoBox = RectBounds(logoLeft, logoTop, LOGO_BOX_W, LOGO_BOX_H),
+            hasLogo = false,
+            logoBox = null,
             companyLeft = companyLeft,
             companyWidth = companyRightLimit - companyLeft,
             dateDividerX = dateDividerX,

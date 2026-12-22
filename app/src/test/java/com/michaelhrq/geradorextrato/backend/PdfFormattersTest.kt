@@ -24,6 +24,36 @@ class PdfFormattersTest {
         assertEquals("05/01/2026", PdfFormatters.formatDate(LocalDate.of(2026, 1, 5)))
     }
 
+    @Test fun formatTaxId_formatsCpfCnpjAndFallsBackSafely() {
+        assertEquals("038.770.582-13", PdfFormatters.formatTaxId("03877058213"))
+        assertEquals("038.770.582-13", PdfFormatters.formatTaxId(" 038.770.582-13 "))
+        assertEquals("68.989.057/0001-07", PdfFormatters.formatTaxId("68989057000107"))
+        assertEquals("68.989.057/0001-07", PdfFormatters.formatTaxId("68.989.057/0001-07"))
+        // Fallbacks seguros
+        assertEquals("12345", PdfFormatters.formatTaxId("  12345  "))
+        assertEquals("123456789012", PdfFormatters.formatTaxId("123456789012"))
+        assertEquals("ABC03877058213", PdfFormatters.formatTaxId(" ABC03877058213 "))
+        assertEquals("", PdfFormatters.formatTaxId("   "))
+    }
+
+    @Test fun formatPhone_formats10And11DigitsAndFallsBackSafely() {
+        assertEquals("(92) 99160-2490", PdfFormatters.formatPhone("92991602490"))
+        assertEquals("(92) 99160-2490", PdfFormatters.formatPhone("(92) 99160-2490"))
+        assertEquals("(92) 3234-5678", PdfFormatters.formatPhone("9232345678"))
+        assertEquals("(92) 3234-5678", PdfFormatters.formatPhone("92-3234-5678"))
+        // Fallbacks seguros
+        assertEquals("0800123", PdfFormatters.formatPhone("  0800123  "))
+        assertEquals("tel 92991602490", PdfFormatters.formatPhone("tel 92991602490"))
+        assertEquals("", PdfFormatters.formatPhone("  "))
+    }
+
+    @Test fun formatCep_formats8DigitsAndFallsBackSafely() {
+        assertEquals("69021-530", PdfFormatters.formatCep("69021530"))
+        assertEquals("69021-530", PdfFormatters.formatCep("69021-530"))
+        assertEquals("69021", PdfFormatters.formatCep(" 69021 "))
+        assertEquals("69021530X", PdfFormatters.formatCep("69021530X"))
+    }
+
     @Test fun addressLine_avoidsDuplicatedCity() {
         assertEquals("R. Jacamim, 324 - Manaus", PdfFormatters.addressLine("R. Jacamim, 324", "Manaus"))
         assertEquals("R. Jacamim, 324 - Manaus", PdfFormatters.addressLine("R. Jacamim, 324 - Manaus", "Manaus"))

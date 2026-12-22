@@ -38,9 +38,20 @@ class ValidatorsTest {
     }
 
     // --- Perfil ---
-    @Test fun profile_valid_isTrimmedAndLogoOptional() {
-        val v = CompanyProfileValidator.validate(profile().copy(companyName = "  Silvestre  ", logoPath = "  "))
+    @Test fun profile_valid_normalizesDigitsAndForcesNullLogo() {
+        val v = CompanyProfileValidator.validate(
+            profile().copy(
+                companyName = "  Silvestre  ",
+                cnpj = "68.989.057/0001-07",
+                cep = "69021-530",
+                phone = "(92) 99160-2490",
+                logoPath = "/data/user/0/app/files/company_logo/logo.png"
+            )
+        )
         assertEquals("Silvestre", v.companyName)
+        assertEquals("68989057000107", v.cnpj)
+        assertEquals("69021530", v.cep)
+        assertEquals("92991602490", v.phone)
         assertNull(v.logoPath)
     }
 
@@ -94,10 +105,17 @@ class ValidatorsTest {
     }
 
     // --- Cliente ---
-    @Test fun client_valid_cpfAndCnpj() {
-        val c = Client(name = "João", taxId = "529.982.247-25", phone = "92991602490", location = "Manaus")
-        ClientValidator.validate(c)
-        ClientValidator.validate(c.copy(taxId = "68.989.057/0001-07"))
+    @Test fun client_valid_cpfAndCnpjNormalizedToDigits() {
+        val c = Client(name = "  João  ", taxId = "529.982.247-25", phone = "(92) 99160-2490", location = " Manaus ")
+        val validCpf = ClientValidator.validate(c)
+        assertEquals("João", validCpf.name)
+        assertEquals("52998224725", validCpf.taxId)
+        assertEquals("92991602490", validCpf.phone)
+        assertEquals("Manaus", validCpf.location)
+
+        val validCnpj = ClientValidator.validate(c.copy(taxId = "68.989.057/0001-07", phone = "(92) 3234-5678"))
+        assertEquals("68989057000107", validCnpj.taxId)
+        assertEquals("9232345678", validCnpj.phone)
     }
 
     @Test fun client_invalid() {

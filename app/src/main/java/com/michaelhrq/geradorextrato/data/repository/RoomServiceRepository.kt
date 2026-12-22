@@ -65,7 +65,7 @@ class RoomServiceRepository(
             companyAddress = profile.address, companyCity = profile.city, companyCep = profile.cep,
             companyAgency = profile.agency, companyCheckingAccount = profile.checkingAccount,
             companyBankName = profile.bankName, companyPixKey = profile.pixKey,
-            companyPhone = profile.phone, companyLogoPath = profile.logoPath,
+            companyPhone = profile.phone, companyLogoPath = null,
             clientName = client.name, clientTaxId = client.taxId,
             clientPhone = client.phone, clientLocation = client.location,
             totalAmountCents = validated.totalAmountCents,
