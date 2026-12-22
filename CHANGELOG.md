@@ -6,6 +6,27 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-22
+
+### Adicionado
+- **Issue #8 (`feat(pdf,build)`):**
+  - Fonte **Inter v4.1** embutida em `app/src/main/assets/fonts/` para renderização corporativa offline do PDF A4 (`PdfLayoutSpec`).
+  - Build `release` com R8 e `shrinkResources` (`app/proguard-rules.pro` preservando `ServiceLoader`/`RoomAppContainerFactory`, Room e ZXing), gerando `app-release.apk` de ~2,42 MB assinado com chave debug para teste direto.
+  - Publicação automática do artefato `app-gerador-extrato-release-apk` no GitHub Actions (`.github/workflows/build-apk.yml`).
+- **Issue #9 (`perf(ui)`):**
+  - Redimensionamento proporcional automático da logo ao salvar (máx. `300x180 px`, `LogoResizeSpec`) sem remoção prematura de snapshots históricos.
+  - Otimizações de fluidez de scroll e navegação em Jetpack Compose.
+- **Issue #10 (`chore/10-integracao-v11`):**
+  - Correções dos apontamentos de QA da Issue #9 e bateria integrada validada com **70/70 testes unitários passando**.
+
+### Alterado
+- **Issue #8:**
+  - Redesign corporativo do PDF A4 com nova paleta, correção da coluna `DESCRIÇÃO` e ocultação automática da coluna da logo quando não cadastrada.
+- **Issue #11 (`docs/11-v11-docs`):**
+  - Atualizados `README.md`, `CHANGELOG.md` e `docs/ARCHITECTURE.md` para refletir as entregas da v1.1.
+
+## [1.0.0] - 2026-12-21
+
 ### Adicionado
 - **Issue #5 (`docs/5-readme-changelog`):**
   - `README.md` completo na raiz com visão geral, funcionalidades, stack exata, build/testes, caminho do APK, estrutura de pacotes e checklist de smoke test manual.
