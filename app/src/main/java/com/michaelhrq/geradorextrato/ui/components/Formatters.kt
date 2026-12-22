@@ -1,7 +1,10 @@
 package com.michaelhrq.geradorextrato.ui.components
 
 import com.michaelhrq.geradorextrato.domain.error.DomainException
+import com.michaelhrq.geradorextrato.domain.format.DocumentFormatContract
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** Teto de preço unitário do contrato (`0..100_000_000_00` centavos). */
@@ -13,6 +16,7 @@ const val MAX_QUANTITY = 100_000
 object Formatters {
 
     private val dateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    private val dateTimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy 'às' HH:mm")
     private val validCharsRegex = Regex("[0-9.,]+")
     private val groupedThousandsRegex = Regex("\\d{1,3}(\\.\\d{3})+")
     private val dotDecimalRegex = Regex("\\d+\\.\\d{1,2}")
@@ -89,7 +93,27 @@ object Formatters {
 
     fun formatDate(date: LocalDate): String = date.format(dateFormatter)
 
-    fun digitsOnly(text: String): String = text.filter { it.isDigit() }
+    fun formatDateTime(epochMillis: Long, zoneId: ZoneId = ZoneId.systemDefault()): String =
+        Instant.ofEpochMilli(epochMillis).atZone(zoneId).format(dateTimeFormatter)
+
+    fun formatFileSize(bytes: Long): String = when {
+        bytes < 1024L -> "$bytes B"
+        bytes < 1024L * 1024L -> "${bytes / 1024L} KB"
+        else -> {
+            val mbTenths = (bytes * 10L) / (1024L * 1024L)
+            "${mbTenths / 10L},${mbTenths % 10L} MB"
+        }
+    }
+
+    fun digitsOnly(text: String): String = text.filter { it in '0'..'9' }
+
+    /** Aceita apenas dígitos ASCII `0-9`, limitado a 14 dígitos (CPF/CNPJ). */
+    fun sanitizeTaxIdInput(raw: String): String =
+        raw.filter { it in '0'..'9' }.take(DocumentFormatContract.MAX_TAX_ID_DIGITS)
+
+    /** Aceita apenas dígitos ASCII `0-9`, limitado a 11 dígitos (telefone com DDD). */
+    fun sanitizePhoneInput(raw: String): String =
+        raw.filter { it in '0'..'9' }.take(DocumentFormatContract.MAX_PHONE_DIGITS)
 }
 
 /** Mensagem segura para exibir ao usuário a partir de qualquer erro. */

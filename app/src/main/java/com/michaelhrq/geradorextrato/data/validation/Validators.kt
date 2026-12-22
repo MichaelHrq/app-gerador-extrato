@@ -1,6 +1,7 @@
 package com.michaelhrq.geradorextrato.data.validation
 
 import com.michaelhrq.geradorextrato.domain.error.DomainException
+import com.michaelhrq.geradorextrato.domain.format.DocumentFormatContract
 import com.michaelhrq.geradorextrato.domain.model.ActivityItem
 import com.michaelhrq.geradorextrato.domain.model.Client
 import com.michaelhrq.geradorextrato.domain.model.CompanyProfile
@@ -49,7 +50,8 @@ private fun FieldErrors.requiredPhone(field: String, value: String) {
         v.isEmpty() -> add(field, "Informe o telefone.")
         v.length > 20 || !MASKED_NUMBER_REGEX.matches(v) ->
             add(field, "Telefone deve conter apenas números e máscara padrão.")
-        digits.length != 10 && digits.length != 11 ->
+        digits.length != DocumentFormatContract.LANDLINE_PHONE_DIGITS &&
+            digits.length != DocumentFormatContract.MOBILE_PHONE_DIGITS ->
             add(field, "Telefone deve ter 10 ou 11 dígitos (com DDD).")
     }
 }
@@ -61,7 +63,8 @@ private fun FieldErrors.requiredTaxId(field: String, label: String, value: Strin
         v.isEmpty() -> add(field, "Informe $label.")
         v.length > 20 || !MASKED_NUMBER_REGEX.matches(v) ->
             add(field, "$label deve conter apenas números e máscara padrão.")
-        digits.length != 11 && digits.length != 14 -> add(field, digitsError)
+        digits.length != DocumentFormatContract.CPF_DIGITS &&
+            digits.length != DocumentFormatContract.CNPJ_DIGITS -> add(field, digitsError)
     }
 }
 
@@ -112,7 +115,7 @@ object CompanyProfileValidator {
             cep.isEmpty() -> e.add("cep", "Informe o CEP.")
             cep.length > 12 || !MASKED_NUMBER_REGEX.matches(cep) ->
                 e.add("cep", "CEP deve conter apenas números e máscara padrão.")
-            cep.digitsOnly().length != 8 -> e.add("cep", "CEP deve ter 8 dígitos.")
+            cep.digitsOnly().length != DocumentFormatContract.CEP_DIGITS -> e.add("cep", "CEP deve ter 8 dígitos.")
         }
 
         e.requiredText("agency", "a agência", profile.agency, 20)
@@ -124,16 +127,16 @@ object CompanyProfileValidator {
 
         return profile.copy(
             companyName = companyName,
-            cnpj = profile.cnpj.trim(),
+            cnpj = profile.cnpj.digitsOnly(),
             address = profile.address.trim(),
             city = city,
-            cep = cep,
+            cep = cep.digitsOnly(),
             agency = profile.agency.trim(),
             checkingAccount = profile.checkingAccount.trim(),
             bankName = profile.bankName.trim(),
             pixKey = profile.pixKey.trim(),
-            phone = profile.phone.trim(),
-            logoPath = profile.logoPath?.trim()?.takeIf { it.isNotEmpty() }
+            phone = profile.phone.digitsOnly(),
+            logoPath = null
         )
     }
 }
@@ -148,8 +151,8 @@ object ClientValidator {
         e.throwIfAny()
         return client.copy(
             name = client.name.trim(),
-            taxId = client.taxId.trim(),
-            phone = client.phone.trim(),
+            taxId = client.taxId.digitsOnly(),
+            phone = client.phone.digitsOnly(),
             location = client.location.trim()
         )
     }

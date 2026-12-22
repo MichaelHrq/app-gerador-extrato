@@ -5,6 +5,7 @@ import java.time.LocalDate
 /**
  * Fotografia imutável dos dados da empresa no momento da emissão do serviço.
  * Garante que documentos antigos preservem os dados originais mesmo após edições no perfil.
+ * Na v1.2 a logo foi removida do escopo: [logoPath] é sempre gravado como `null` e ignorado na geração do PDF.
  */
 data class CompanySnapshot(
     val companyName: String,

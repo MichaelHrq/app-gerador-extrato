@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- App 100% offline: nenhuma permissão de rede (INTERNET) é declarada. -->
+    <!--
+        v1.2: Permissões de rede usadas exclusivamente para autenticação Google (AuthorizationClient)
+        e backup/restauração do banco SQLite criptografado (AES-256-GCM) na pasta oculta appDataFolder do Google Drive.
+        Toda a emissão de orçamentos, recibos, PIX e PDF permanece 100% funcional offline.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <queries>
         <!-- Visibilidade de pacotes (Android 11+) para envio direto ao WhatsApp / WhatsApp Business -->
@@ -11,7 +17,9 @@
 
     <application
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.AppGeradorExtrato">
 

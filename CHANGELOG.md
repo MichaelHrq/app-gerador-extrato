@@ -6,6 +6,29 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-22
+
+### Adicionado
+- **Issue #14 (`chore(arch)`):**
+  - Arquitetura e contratos base da v1.2 em `docs/ARCHITECTURE.md` (remoção lógica da logo mantendo Room v1, máscaras de PDF, fluxo OAuth `drive.appdata`, backup criptografado `AES-256-GCM` e agendamento `WorkManager`).
+- **Issue #15 (`feat(backend)`):**
+  - Backup diário automático (~00:00 via `WorkManager`) do banco de dados criptografado (`AES-256-GCM`, envelope `GEBK` v1) na pasta oculta `appDataFolder` do Google Drive.
+  - Máscaras automáticas de CPF (`000.000.000-00`), CNPJ (`00.000.000/0000-00`) e telefone (`(00) 00000-0000` / `(00) 0000-0000`) na geração do PDF A4 (sem alterar `pixKey`).
+- **Issue #16 (`feat(ui)`):**
+  - Novo ícone do app (`mipmap-*` + Adaptive Icon `#014B50`).
+  - Inputs de CPF/CNPJ (máx. 14) e telefone (máx. 11) aceitando apenas dígitos `0-9` com teclado numérico.
+  - Interface de login Google, backup manual e restauração na tela de Perfil.
+- **Issue #17 (`chore/17-integracao-v12`):**
+  - Integração e QA da v1.2 aprovados com **93/93 testes unitários passando** e `app-release.apk` de **2,90 MB** validado com R8.
+
+### Removido
+- **Issues #15 e #16:**
+  - Opção de logo da empresa removida da UI e do PDF (colunas anuláveis mantidas no Room v1 para preservar upgrades sem perda de dados).
+
+### Alterado
+- **Issue #18 (`docs/18-v12-docs`):**
+  - Atualizados `README.md` (novidades v1.2.0, permissões, 93 testes, APK ~2,90 MB e guia OAuth 2.0 Android para Google Drive), `CHANGELOG.md` e `docs/ARCHITECTURE.md` (seção 6.4 alinhada para `GoogleAuthUtil.clearToken`).
+
 ## [1.1.0] - 2026-12-22
 
 ### Adicionado

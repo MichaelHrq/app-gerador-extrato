@@ -14,8 +14,14 @@
 -keep @androidx.room.Dao interface * { *; }
 -keep @androidx.room.Dao class * { *; }
 
-# Modelos de domínio (incluindo enums acessados via valueOf em Mappers)
+# Modelos de domínio e contratos de backup (incluindo enums acessados via valueOf)
 -keep class com.michaelhrq.geradorextrato.domain.model.** { *; }
+-keep class com.michaelhrq.geradorextrato.backup.** { *; }
+
+# WorkManager Workers (instanciados via reflexão pelo nome da classe persistido no banco interno do WorkManager)
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
 
 # ZXing Core (geração de QR Code PIX offline)
 -keep class com.google.zxing.** { *; }

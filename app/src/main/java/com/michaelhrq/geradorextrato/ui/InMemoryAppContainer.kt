@@ -3,6 +3,7 @@ package com.michaelhrq.geradorextrato.ui
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
+import com.michaelhrq.geradorextrato.backup.DriveBackupManager
 import com.michaelhrq.geradorextrato.di.AppContainer
 import com.michaelhrq.geradorextrato.domain.error.DomainException
 import com.michaelhrq.geradorextrato.domain.model.ServiceRecord
@@ -41,6 +42,7 @@ class InMemoryAppContainer : AppContainer {
     }
 
     override val servicePdfGenerator: ServicePdfGenerator = PreviewPdfGenerator()
+    override val driveBackupManager: DriveBackupManager = DriveBackupManager.Disabled
 }
 
 private class PreviewPdfGenerator : ServicePdfGenerator {

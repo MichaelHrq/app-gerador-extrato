@@ -27,7 +27,6 @@ import com.michaelhrq.geradorextrato.ui.screens.clients.ClientListViewModel
 import com.michaelhrq.geradorextrato.ui.screens.confirmation.ServiceConfirmationScreen
 import com.michaelhrq.geradorextrato.ui.screens.dashboard.DashboardScreen
 import com.michaelhrq.geradorextrato.ui.screens.dashboard.DashboardViewModel
-import com.michaelhrq.geradorextrato.ui.screens.profile.LogoStore
 import com.michaelhrq.geradorextrato.ui.screens.profile.ProfileScreen
 import com.michaelhrq.geradorextrato.ui.screens.profile.ProfileViewModel
 import com.michaelhrq.geradorextrato.ui.screens.service.PdfProvider
@@ -40,7 +39,6 @@ import java.io.File
 @Composable
 fun AppNavHost(
     container: AppContainer,
-    logoStore: LogoStore,
     pdfOutputDirectory: File,
     onOpenPdf: (File) -> Unit,
     onSharePdf: (File, ServiceRecord) -> Unit
@@ -99,7 +97,9 @@ fun AppNavHost(
 
         composable(AppDestination.COMPANY_PROFILE) {
             val vm: ProfileViewModel = viewModel(
-                factory = singleVmFactory { ProfileViewModel(container.companyProfileRepository, logoStore) }
+                factory = singleVmFactory {
+                    ProfileViewModel(container.companyProfileRepository, container.driveBackupManager)
+                }
             )
             ProfileScreen(
                 viewModel = vm,

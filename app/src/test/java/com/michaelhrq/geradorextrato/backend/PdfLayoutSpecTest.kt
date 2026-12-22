@@ -26,25 +26,14 @@ class PdfLayoutSpecTest {
     }
 
     @Test
-    fun headerWithoutLogo_expandsCompanyFromLeftMarginWithoutEmptySlot() {
-        val withoutLogo = PdfLayoutSpec.computeHeaderLayout(hasLogo = false)
-        val withLogo = PdfLayoutSpec.computeHeaderLayout(hasLogo = true)
+    fun headerLayout_alwaysOmitsLogoAndExpandsCompanyFromLeftMargin() {
+        val header = PdfLayoutSpec.computeHeaderLayout(top = 50f)
 
-        assertNull(withoutLogo.logoBox)
-        assertEquals(PdfLayoutSpec.MARGIN + PdfLayoutSpec.HEADER_INNER_PAD, withoutLogo.companyLeft, 0.01f)
-        assertTrue(withoutLogo.companyWidth > withLogo.companyWidth + PdfLayoutSpec.LOGO_BOX_W)
-        assertTrue(withoutLogo.companyRight < withoutLogo.dateDividerX)
-    }
-
-    @Test
-    fun headerWithLogo_keepsLogoAndCompanyDisjointAndInsideCard() {
-        val withLogo = PdfLayoutSpec.computeHeaderLayout(hasLogo = true, top = 50f)
-        val logoBox = withLogo.logoBox
-
-        assertNotNull(logoBox)
-        assertTrue(logoBox!!.left >= PdfLayoutSpec.MARGIN)
-        assertTrue(logoBox.right < withLogo.companyLeft)
-        assertTrue(withLogo.companyRight < withLogo.dateDividerX)
+        assertEquals(false, header.hasLogo)
+        assertNull(header.logoBox)
+        assertEquals(PdfLayoutSpec.MARGIN + PdfLayoutSpec.HEADER_INNER_PAD, header.companyLeft, 0.01f)
+        assertTrue(header.companyRight < header.dateDividerX)
+        assertTrue(header.companyWidth > 350f)
     }
 
     @Test

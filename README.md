@@ -15,13 +15,19 @@ Aplicativo Android **100% offline** para emissão de **Orçamentos** e **Recibos
   - Observações opcionais (renderizadas no PDF somente quando preenchidas).
 - **Dashboard e Histórico:** cards com soma das vendas do **dia** e do **mês** considerando **apenas Recibos** (`document_type = 'RECIBO'`) e lista do histórico ordenado do mais recente para o mais antigo (incluindo Orçamentos e Recibos).
 - **Confirmação e Emissão:** revisão obrigatória dos dados antes de persistir snapshots imutáveis, geração de **PDF A4 sem data de vencimento** (`595 x 842 pt`) com **QR Code PIX (BR Code / EMV + CRC16-CCITT)** e envio nativo gratuito via **WhatsApp** (`Intent.ACTION_SEND` + `FileProvider`).
-- **Privacidade offline:** não declara a permissão `android.permission.INTERNET` e mantém `android:allowBackup="false"`.
+- **Privacidade e permissões:** mantém `android:allowBackup="false"` e declara `INTERNET` e `ACCESS_NETWORK_STATE` exclusivamente para o backup criptografado no Google Drive (`appDataFolder`).
+
+### Novidades da v1.2.0 (`versionCode = 2`)
+
+- **Remoção da opção de logo:** o perfil da empresa e o formulário não exibem mais upload de logo (compatibilidade com Room v1 mantida sem perda de dados em upgrade).
+- **Novo ícone do app:** ícones `mipmap-*` atualizados com Adaptive Icon na cor `#014B50`.
+- **Inputs numéricos e máscaras no PDF:** CPF/CNPJ (máx. 14 dígitos) e telefone (máx. 11 dígitos) aceitam apenas `0-9` com teclado numérico; o PDF A4 aplica automaticamente máscaras de CPF (`000.000.000-00`), CNPJ (`00.000.000/0000-00`) e telefone (`(00) 00000-0000` / `(00) 0000-0000`) sem alterar `pixKey`.
+- **Backup criptografado no Google Drive:** backup diário automático (~00:00 via `WorkManager`) do banco de dados criptografado (`AES-256-GCM`, envelope `GEBK` v1) na pasta oculta do app (`appDataFolder`), com login Google, backup manual e restauração na tela de Perfil.
 
 ### Novidades da v1.1
 
 - **PDF A4 corporativo com fonte Inter:** redesign do documento com fonte **Inter v4.1** embutida no APK (`app/src/main/assets/fonts/`), funcionando 100% offline.
 - **Correção da coluna `DESCRIÇÃO`:** ajuste de alinhamento e largura na tabela de atividades do PDF para evitar quebras e cortes indevidos.
-- **Logo adaptável e otimizada:** ocultação automática da coluna da logo no cabeçalho do PDF quando não cadastrada, e redimensionamento proporcional automático ao salvar (máx. **`300x180 px`**) preservando snapshots históricos.
 - **Fluidez no Jetpack Compose:** otimizações de scroll e navegação em listas e telas do app.
 
 ## Stack Técnica
@@ -45,7 +51,7 @@ Aplicativo Android **100% offline** para emissão de **Orçamentos** e **Recibos
 Certifique-se de que a variável de ambiente `ANDROID_HOME` está apontando para o seu Android SDK antes de rodar os comandos.
 
 ```powershell
-# Compilar, rodar os 70 testes unitários e gerar APK de debug
+# Compilar, rodar os 93 testes unitários e gerar APK de debug
 .\gradlew.bat compileDebugKotlin testDebugUnitTest assembleDebug --no-daemon
 
 # Gerar APK de release (R8 + shrinkResources, recomendado para uso real)
@@ -54,7 +60,7 @@ Certifique-se de que a variável de ambiente `ANDROID_HOME` está apontando para
 
 Os APKs são gerados em:
 
-- **Release (recomendado — ~2,42 MB, assinado com chave debug para teste direto):** `app/build/outputs/apk/release/app-release.apk` — traz máxima fluidez no Jetpack Compose por conta do R8 e redução de recursos (`shrinkResources`).
+- **Release (recomendado — ~2,90 MB, assinado com chave debug para teste direto):** `app/build/outputs/apk/release/app-release.apk` — traz máxima fluidez no Jetpack Compose por conta do R8 e redução de recursos (`shrinkResources`).
 - **Debug:** `app/build/outputs/apk/debug/app-debug.apk`
 
 > Para baixar pelo GitHub Actions (`.github/workflows/build-apk.yml`): acesse a aba **Actions** do repositório, abra a execução mais recente do workflow **Build APK** e baixe o artefato **`app-gerador-extrato-release-apk`** (ou `app-gerador-extrato-apk` para a versão debug).
@@ -72,6 +78,33 @@ app/src/main/java/com/michaelhrq/geradorextrato/
 ├── share/         # Contrato e implementação AndroidWhatsAppPdfSharer (FileProvider)
 └── ui/            # MainActivity, tema Material 3, componentes, ViewModels e telas Compose
 ```
+
+## Guia: Configurar OAuth 2.0 Android (Google Drive Backup)
+
+O backup no Google Drive não usa `client_secret` nem chave de API no repositório. O Google valida apenas o par **nome do pacote + SHA-1** do certificado que assinou o APK.
+
+1. **Criar ou selecionar o projeto:** acesse o [Google Cloud Console](https://console.cloud.google.com/), crie ou selecione o projeto do app.
+2. **Ativar a API:** vá em **APIs e Serviços > Biblioteca**, busque **Google Drive API** e clique em **Ativar**.
+3. **Configurar a tela de consentimento OAuth:**
+   - Em **APIs e Serviços > Tela de permissão OAuth**, escolha o tipo de usuário (**Externo** para contas Gmail pessoais).
+   - Preencha nome do app, e-mail de suporte e e-mail do desenvolvedor.
+   - Em **Escopos**, adicione `https://www.googleapis.com/auth/drive.appdata`.
+   - Enquanto o app estiver em modo de teste, adicione seu e-mail em **Usuários de teste** (*Test users*).
+4. **Extrair o SHA-1 do certificado que assina o APK:**
+   - **Da debug keystore local (Windows / PowerShell):**
+     ```powershell
+     keytool -list -v -keystore "$env:USERPROFILE\.android\debug.keystore" -alias androiddebugkey -storepass android -keypass android
+     ```
+   - **De um APK gerado no GitHub Actions:**
+     ```powershell
+     apksigner verify --print-certs app-release.apk
+     ```
+5. **Criar a credencial OAuth 2.0 (Android):**
+   - Vá em **APIs e Serviços > Credenciais > Criar credenciais > ID do cliente OAuth**.
+   - Tipo de aplicativo: **Android**.
+   - Nome do pacote: `com.michaelhrq.geradorextrato`.
+   - Impressão digital SHA-1: cole o SHA-1 obtido no passo 4.
+   - Salve. (Em testes no aparelho, aguarde alguns minutos se o Google ainda estiver propagando a credencial.)
 
 ## Documentação Relacionada
 

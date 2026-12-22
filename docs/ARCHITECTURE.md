@@ -1,133 +1,105 @@
-# Arquitetura Técnica — `app-gerador-extrato`
+# Arquitetura Técnica — `app-gerador-extrato` (v1.2)
 
-Documento mestre de arquitetura e contratos da **Issue #1** para implementação paralela e sem conflitos entre **Back-end (Issue #2)**, **Front-end (Issue #3)**, **QA (Issue #4)** e **Documentação (Issue #5)**.
+Documento mestre de arquitetura e contratos do projeto `app-gerador-extrato`, consolidando a base das versões **v1.0 / v1.1** e especificando integralmente a **v1.2 (Issue #14)** para implementação paralela e sem conflitos de merge entre **Back-end (Issue #15)**, **Front-end (Issue #16)**, **QA (Issue #17)** e **Documentação (Issue #18)**.
 
 ---
 
 ## 1. Visão Geral e Stack Aprovada
 
-Aplicativo Android **100% offline** para emissão de **Orçamentos** e **Recibos** em PDF A4 com **QR Code PIX estático (BR Code / EMV)**, controle de vendas do dia/mês (somando exclusivamente **Recibos**) e compartilhamento nativo gratuito via **WhatsApp**.
+Aplicativo Android *offline-first* para emissão de **Orçamentos** e **Recibos** em PDF A4 com **QR Code PIX estático (BR Code / EMV)**, controle de vendas do dia/mês (somando exclusivamente **Recibos**), compartilhamento nativo gratuito via **WhatsApp** e, a partir da **v1.2**, **backup diário automático criptografado (`AES-256-GCM`) do banco SQLite na pasta oculta do Google Drive (`appDataFolder`)**.
 
 | Camada / Recurso | Tecnologia | Versão / Escopo |
 |---|---|---|
 | Linguagem & Concorrência | Kotlin + Coroutines / Flow | Kotlin `2.1.0`, `minSdk 26`, `targetSdk 35` |
 | Interface Gráfica | Jetpack Compose + Material 3 | Compose BOM `2024.12.01` |
 | Navegação | Navigation Compose | `2.8.0` |
-| Persistência Local | Room (SQLite 100% offline via KSP) | `2.6.1` |
+| Persistência Local | Room (SQLite local via KSP) | `2.6.1` (`version = 1` preservada na v1.2) |
 | QR Code PIX | Payload EMV próprio + `com.google.zxing:core` | `3.5.3` (apenas matriz/bitmap, sem câmera) |
-| Motor de PDF A4 | `android.graphics.pdf.PdfDocument` | Nativo do Android SDK (`595 x 842 pt`) |
+| Motor de PDF A4 | `android.graphics.pdf.PdfDocument` + fonte Inter | Nativo do Android SDK (`595 x 842 pt`, sem logo na v1.2) |
 | Compartilhamento WhatsApp | `Intent.ACTION_SEND` + `androidx.core.content.FileProvider` | Nativo do Android SDK (custo zero) |
+| Agendamento Diário (v1.2) | Jetpack `WorkManager` (`work-runtime-ktx`) | `2.9.1` (execução periódica ~00:00 com `NetworkType.CONNECTED`) |
+| Autenticação Google (v1.2) | Google Identity Services (`play-services-auth` / `AuthorizationClient`) + `kotlinx-coroutines-play-services` | `21.3.0` / `1.9.0` (escopo restrito `drive.appdata` + `openid` + `email`) |
+| Cliente Google Drive & Cripto (v1.2) | `HttpsURLConnection` + `org.json` + `javax.crypto` (`AES/GCM/NoPadding` + `PBKDF2WithHmacSHA256`) + `AndroidKeyStore` | Nativos do Android SDK (`0 KB` extras no APK) |
 | Injeção de Dependências | `AppContainer` manual + `java.util.ServiceLoader` | Nativo da JDK (sem Hilt/Dagger) |
 
 ---
 
-## 2. Estrutura de Pastas e Divisão Sem Conflitos (`#2` vs `#3`)
+## 2. Estrutura de Pastas e Divisão Sem Conflitos (`#14`, `#15` e `#16`)
 
 ```text
 app-gerador-extrato/
 ├── docs/
-│   └── ARCHITECTURE.md                              # [Issue #1] Especificação arquitetural
+│   └── ARCHITECTURE.md                              # [Issue #1 / #14] Especificação arquitetural v1.0–v1.2
 ├── gradle/
-│   └── libs.versions.toml                           # [Issue #1] Catálogo central de dependências
+│   └── libs.versions.toml                           # [Issue #14 - PRONTO] Catálogo central (inclui WorkManager + Play Services Auth)
 ├── app/
-│   ├── build.gradle.kts                             # [Issue #1] Configuração Android/Compose/Room/KSP
+│   ├── build.gradle.kts                             # [Issue #14 - PRONTO] versionCode=2, versionName="1.2.0" e novas deps
+│   ├── proguard-rules.pro                           # [Issue #14 - PRONTO] Regras R8 (ServiceLoader, Room, WorkManager, Backup, ZXing)
 │   └── src/
 │       ├── main/
-│       │   ├── AndroidManifest.xml                  # [Issue #1] Sem INTERNET, FileProvider e <queries> WhatsApp
-│       │   ├── res/xml/file_paths.xml               # [Issue #1] Escopos seguros filesDir/pdfs e cacheDir/pdfs
-│       │   ├── resources/META-INF/services/         # [Issue #2] Registro ServiceLoader do RoomAppContainerFactory
+│       │   ├── AndroidManifest.xml                  # [#14 permissões INTERNET/ACCESS_NETWORK_STATE | #16 adiciona android:icon/roundIcon]
+│       │   ├── res/
+│       │   │   ├── mipmap-*/                        # [Issue #16 - EXCLUSIVO FRONT-END] Adaptive Icon + mipmaps legados (#014B50)
+│       │   │   ├── values/                          # [#16 adiciona ic_launcher_background.xml]
+│       │   │   └── xml/file_paths.xml               # Escopos seguros filesDir/pdfs e cacheDir/pdfs
+│       │   ├── resources/META-INF/services/         # Registro ServiceLoader do RoomAppContainerFactory
 │       │   └── java/com/michaelhrq/geradorextrato/
-│       │       ├── domain/                          # [Issue #1 - CONGELADO] Modelos, erros e interfaces de repositório
-│       │       │   ├── error/DomainException.kt
+│       │       ├── domain/                          # [CONGELADO - #1 / #14] Modelos, erros, constantes de formato e repositórios
+│       │       │   ├── error/DomainException.kt     # Inclui BackupException + BackupErrorKind
+│       │       │   ├── format/DocumentFormatContract.kt
 │       │       │   ├── model/
-│       │       │   │   ├── ActivityItem.kt
-│       │       │   │   ├── Client.kt
-│       │       │   │   ├── CompanyProfile.kt
-│       │       │   │   ├── DashboardSummary.kt
-│       │       │   │   ├── DocumentType.kt
-│       │       │   │   └── ServiceRecord.kt
 │       │       │   └── repository/
-│       │       │       ├── ActivityRepository.kt
-│       │       │       ├── ClientRepository.kt
-│       │       │       ├── CompanyProfileRepository.kt
-│       │       │       └── ServiceRepository.kt
+│       │       ├── backup/
+│       │       │   ├── DriveBackupManager.kt        # [Issue #14 - CONGELADO] Contrato DriveBackupManager, BackupState e constantes GEBK
+│       │       │   └── impl/                        # [Issue #15 - EXCLUSIVO BACK-END] Auth, Crypto AES-GCM, REST Drive v3, Worker 00:00
 │       │       ├── di/
-│       │       │   ├── AppContainer.kt              # [Issue #1 - CONGELADO] Interfaces AppContainer e AppContainerFactory
-│       │       │   └── impl/                        # [Issue #2 - EXCLUSIVO BACK-END] RoomAppContainer + Factory
+│       │       │   ├── AppContainer.kt              # [Issue #14 - CONGELADO] Expondo driveBackupManager (default Disabled)
+│       │       │   └── impl/                        # [Issue #15 - EXCLUSIVO BACK-END] RoomAppContainer + limpeza de company_logo/
 │       │       ├── navigation/
-│       │       │   └── AppDestination.kt            # [Issue #1 - CONGELADO] Rotas declarativas do Navigation Compose
+│       │       │   └── AppDestination.kt            # [CONGELADO] Rotas declarativas do Navigation Compose
 │       │       ├── pix/
-│       │       │   ├── PixPayloadGenerator.kt       # [Issue #1 - CONGELADO] Interface EMV + CRC16
-│       │       │   ├── QrCodeBitmapGenerator.kt     # [Issue #1 - CONGELADO] Interface QR Code -> Bitmap
-│       │       │   └── impl/                        # [Issue #2 - EXCLUSIVO BACK-END] EmvPixPayloadGenerator, ZxingQrCodeBitmapGenerator
+│       │       │   ├── PixPayloadGenerator.kt
+│       │       │   ├── QrCodeBitmapGenerator.kt
+│       │       │   └── impl/
 │       │       ├── pdf/
-│       │       │   ├── ServicePdfGenerator.kt       # [Issue #1 - CONGELADO] Interface PDF A4
-│       │       │   └── impl/                        # [Issue #2 - EXCLUSIVO BACK-END] AndroidServicePdfGenerator
-│       │       ├── data/                            # [Issue #2 - EXCLUSIVO BACK-END] Room Database, Entities, DAOs e Repositories
-│       │       │   ├── local/
-│       │       │   │   ├── AppDatabase.kt
-│       │       │   │   ├── entity/
-│       │       │   │   └── dao/
-│       │       │   └── repository/
+│       │       │   ├── ServicePdfGenerator.kt
+│       │       │   └── impl/                        # [Issue #15 - EXCLUSIVO BACK-END] Remoção de logo + máscaras CPF/CNPJ/Telefone
+│       │       ├── data/                            # [Issue #15 - EXCLUSIVO BACK-END] Room v1 intacto, sanitização dígitos e logo=null
 │       │       ├── share/
-│       │       │   ├── WhatsAppPdfSharer.kt         # [Issue #1 - CONGELADO] Interface de envio WhatsApp
-│       │       │   └── impl/                        # [Issue #3 - EXCLUSIVO FRONT-END] AndroidWhatsAppPdfSharer
-│       │       └── ui/                              # [Issue #3 - EXCLUSIVO FRONT-END] MainActivity, Theme, NavHost, ViewModels e Telas
-│       │           ├── MainActivity.kt
-│       │           ├── theme/
-│       │           ├── components/
-│       │           └── screens/
-│       │               ├── dashboard/
-│       │               ├── profile/
-│       │               ├── clients/
-│       │               ├── activities/
-│       │               ├── service/
-│       │               └── confirmation/
+│       │       │   ├── WhatsAppPdfSharer.kt
+│       │       │   └── impl/
+│       │       └── ui/                              # [Issue #16 - EXCLUSIVO FRONT-END] Remoção de logo, filtro 0-9 e UI de Backup Drive
 │       └── test/java/com/michaelhrq/geradorextrato/
-│           ├── backend/                             # [Issue #2 / #4] Testes unitários de validação, somas, PIX e CRC16
-│           └── frontend/                            # [Issue #3 / #4] Testes unitários de ViewModel e formatação de UI
+│           ├── backend/                             # [Issue #15 / #17] Testes unitários de máscaras PDF, AES-GCM, 00:00, Drive e Restore
+│           ├── frontend/                            # [Issue #16 / #17] Testes de filtro 0-9 e ProfileViewModel com DriveBackupManager fake
+│           └── integration/                         # [Issue #14 / #17] Testes integrados de empacotamento, Room, PIX e fluxo E2E
 ```
 
-### Matriz de Propriedade de Arquivos (Zero Conflito de Merge)
+### Matriz de Propriedade de Arquivos na v1.2 (Zero Conflito de Merge entre `#15` e `#16`)
 
-| Responsável | Branch | Pastas que PODE criar/editar | Pastas PROIBIDAS de alterar |
+Como `chore/14-arquitetura-v12` já entrega **todas** as dependências Gradle, permissões de rede no `AndroidManifest.xml`, regras R8 e contratos declarativos compilando (`DriveBackupManager`, `AppContainer.driveBackupManager`, `BackupException`, `DocumentFormatContract`), **Back-end (`#15`) e Front-end (`#16`) não compartilham nenhum arquivo editado**:
+
+| Responsável | Branch (base: `chore/14-arquitetura-v12`) | Arquivos que PODE criar / editar / remover | Arquivos PROIBIDOS de alterar |
 |---|---|---|---|
-| **Arquiteto (#1)** | `chore/1-arquitetura-contratos` | Raiz Gradle, `AndroidManifest.xml`, `domain/`, `navigation/`, contratos raiz de `di/`, `pix/`, `pdf/`, `share/`, `docs/ARCHITECTURE.md` | Nenhuma implementação |
-| **Back-end (#2)** | `feat/2-persistencia-pix-pdf` | `data/**`, `di/impl/**`, `pix/impl/**`, `pdf/impl/**`, `resources/META-INF/services/**`, `test/.../backend/**`, `androidTest/.../backend/**` | `ui/**`, `share/impl/**`, contratos da Issue #1 |
-| **Front-end (#3)** | `feat/3-telas-compose-whatsapp` | `ui/**` (incluindo `ui/MainActivity.kt`), `share/impl/**`, `test/.../frontend/**`, `androidTest/.../frontend/**` | `data/**`, `di/impl/**`, `pix/impl/**`, `pdf/impl/**`, contratos da Issue #1 |
-
-### Como `#2` e `#3` se conectam sem tocar no mesmo arquivo (`ServiceLoader`)
-
-```mermaid
-flowchart LR
-    UI["MainActivity (Issue #3)"] --> SL["ServiceLoader.load(AppContainerFactory)"]
-    SL -- "Após merge com #2" --> ROOM["RoomAppContainerFactory (Issue #2)"]
-    SL -- "Branch #3 isolada" --> FAKE["InMemoryPreviewContainer (fallback local em ui/)"]
-    ROOM --> CONT["AppContainer (Issue #1)"]
-    FAKE --> CONT
-```
-
-1. **No Back-end (#2):** implementar `com.michaelhrq.geradorextrato.di.impl.RoomAppContainerFactory : AppContainerFactory` (com construtor vazio público) e criar o arquivo texto `app/src/main/resources/META-INF/services/com.michaelhrq.geradorextrato.di.AppContainerFactory` contendo apenas a linha:
-   `com.michaelhrq.geradorextrato.di.impl.RoomAppContainerFactory`
-2. **No Front-end (#3):** na `ui/MainActivity.kt`, obter o contêiner com:
-   `ServiceLoader.load(AppContainerFactory::class.java).firstOrNull()?.create(applicationContext) ?: InMemoryAppContainer()`
-   Assim a branch `#3` compila e roda isoladamente antes do merge e passa a usar o Room + PIX + PDF reais automaticamente assim que `#2` e `#3` forem integradas, sem conflito em nenhum arquivo.
+| **Arquiteto (`#14`)** | `chore/14-arquitetura-v12` | `gradle/libs.versions.toml`, `app/build.gradle.kts`, `app/proguard-rules.pro`, permissões em `AndroidManifest.xml`, `backup/DriveBackupManager.kt`, `domain/format/DocumentFormatContract.kt`, `domain/error/DomainException.kt`, `di/AppContainer.kt`, `docs/ARCHITECTURE.md`, ajuste de manifesto em `ServiceLoaderAndPackagingIntegrationTest.kt` | Qualquer lógica de negócio ou UI |
+| **Back-end (`#15`)** | `feat/15-...` | `backup/impl/**`, `di/impl/RoomAppContainerFactory.kt`, `data/validation/Validators.kt`, `data/repository/Mappers.kt`, `data/repository/RoomServiceRepository.kt`, `pdf/impl/PdfFormatters.kt`, `pdf/impl/PdfLayoutSpec.kt`, `pdf/impl/AndroidServicePdfGenerator.kt`, `test/.../backend/**` | `ui/**`, `res/**`, `AndroidManifest.xml`, `app/build.gradle.kts`, `gradle/libs.versions.toml`, `app/proguard-rules.pro`, contratos de `#14` |
+| **Front-end (`#16`)** | `feat/16-...` | `ui/**` (incluindo `git rm` de `AndroidLogoStore.kt` e `LogoResizeSpec.kt`, além de `InMemoryAppContainer.kt`, `MainActivity.kt`, `AppNavHost.kt`, `Formatters.kt`, `FormValidators.kt`, `ProfileScreen.kt`, `ProfileViewModel.kt`, `ClientScreens.kt`, `ClientViewModels.kt`), `res/mipmap-*/**`, `res/drawable/ic_launcher_foreground.*`, `res/values/ic_launcher_background.xml`, atributos `android:icon` e `android:roundIcon` em `AndroidManifest.xml`, `test/.../frontend/**` (incluindo `git rm` de `LogoResizeSpecTest.kt`) | `backup/impl/**`, `data/**`, `di/impl/**`, `pdf/impl/**`, `app/build.gradle.kts`, `gradle/libs.versions.toml`, `app/proguard-rules.pro`, contratos de `#14` |
 
 ---
 
-## 3. Modelo de Dados e Esquema Room (SQLite)
+## 3. Modelo de Dados, Esquema Room e Remoção Segura da Logo (v1.2)
 
-### Estratégia de Snapshot + Chaves Estrangeiras (`ON DELETE SET NULL`)
-Um recibo ou orçamento emitido é um documento fiscal/comercial histórico: se o usuário alterar o preço de uma atividade, mudar o endereço da empresa ou excluir um cliente meses depois, **os documentos já emitidos não podem mudar retroativamente**. Por isso:
-- `services` mantém `client_id` com `ForeignKey(..., onDelete = ForeignKey.SET_NULL)` para rastreabilidade **e** grava colunas de snapshot (`company_*` e `client_*`) no momento da confirmação.
-- `service_items` mantém `service_id` com `onDelete = ForeignKey.CASCADE`, `activity_id` com `onDelete = ForeignKey.SET_NULL` **e** grava `description`, `quantity`, `unit_price_cents` e `line_total_cents`.
+### 3.1 Estratégia de Snapshot + Chaves Estrangeiras (`ON DELETE SET NULL`)
+Um recibo ou orçamento emitido é um documento comercial histórico: se o usuário alterar o preço de uma atividade, mudar o endereço da empresa ou excluir um cliente meses depois, **os documentos já emitidos não mudam retroativamente**.
+- `services` mantém `client_id` com `ForeignKey(..., onDelete = ForeignKey.SET_NULL)` **e** grava colunas de snapshot (`company_*` e `client_*`).
+- `service_items` mantém `service_id` com `onDelete = ForeignKey.CASCADE` e `activity_id` com `onDelete = ForeignKey.SET_NULL`.
 
 ```mermaid
 erDiagram
     COMPANY_PROFILE {
         int id PK "Sempre 1 (Singleton)"
         string company_name "NOT NULL"
-        string cnpj "NOT NULL"
+        string cnpj "NOT NULL (dígitos 0-9 na v1.2)"
         string address "NOT NULL"
         string city "NOT NULL (PIX tag 60)"
         string cep "NOT NULL"
@@ -135,16 +107,16 @@ erDiagram
         string checking_account "NOT NULL"
         string bank_name "NOT NULL"
         string pix_key "NOT NULL"
-        string phone "NOT NULL"
-        string logo_path "NULLABLE"
+        string phone "NOT NULL (dígitos 0-9 na v1.2)"
+        string logo_path "NULLABLE (legado v1.1 - sempre NULL na v1.2)"
         long updated_at_epoch_millis "NOT NULL"
     }
 
     CLIENTS {
         long id PK "AUTOINCREMENT"
         string name "NOT NULL (INDEX)"
-        string tax_id "NOT NULL (INDEX)"
-        string phone "NOT NULL"
+        string tax_id "NOT NULL (INDEX, dígitos 0-9 na v1.2)"
+        string phone "NOT NULL (dígitos 0-9 na v1.2)"
         string location "NOT NULL"
         long created_at_epoch_millis "NOT NULL"
         long updated_at_epoch_millis "NOT NULL"
@@ -174,7 +146,7 @@ erDiagram
         string company_bank_name "NOT NULL (snapshot)"
         string company_pix_key "NOT NULL (snapshot)"
         string company_phone "NOT NULL (snapshot)"
-        string company_logo_path "NULLABLE (snapshot)"
+        string company_logo_path "NULLABLE (legado v1.1 - sempre NULL na v1.2)"
         string client_name "NOT NULL (snapshot)"
         string client_tax_id "NOT NULL (snapshot)"
         string client_phone "NOT NULL (snapshot)"
@@ -200,291 +172,273 @@ erDiagram
     ACTIVITIES ||--o{ SERVICE_ITEMS : "activity_id (SET NULL)"
 ```
 
-### Índices e Queries Obrigatórias do Room (`ServiceDao`)
+### 3.2 Remoção Completa da Logo sem Quebrar Upgrades do Room (`v1.1 -> v1.2`)
+1. **Por que preservar `AppDatabase(version = 1)` e `app/schemas/.../1.json` intactos:**
+   - O `minSdk = 26` (Android 8.0) utiliza **SQLite `3.19.4`**, que **não suporta `ALTER TABLE ... DROP COLUMN`** (introduzido apenas no SQLite `3.35.0` / Android 14).
+   - Recriar a tabela `services` via tabela temporária + `DROP TABLE services` em migração envolveria risco real de disparar `ON DELETE CASCADE` em `service_items` caso `PRAGMA foreign_keys` falhasse em algum fabricante.
+   - Como `company_profile.logo_path` e `services.company_logo_path` **já são colunas anuláveis (`TEXT`, `notNull = false`) no esquema `version = 1`**, manter o esquema físico `version = 1` (`identityHash = 436f8dcd6ce502d82f05937877cc0e7a`) garante **upgrade 100% transparente e zero perda de dados** de qualquer APK `v1.0` ou `v1.1` para `v1.2`.
+2. **Responsabilidades do Back-end (`Issue #15`) na remoção da logo:**
+   - Em `CompanyProfileValidator.validate`: forçar sempre `logoPath = null` no objeto retornado.
+   - Em `Mappers.kt` (`CompanyProfile.toEntity`) e `RoomServiceRepository.createService`: gravar sempre `logoPath = null` e `companyLogoPath = null`.
+   - Em `AndroidServicePdfGenerator.kt` e `PdfLayoutSpec.kt`: **remover a decodificação e o desenho de logo**, renderizando sempre o cabeçalho em largura total (`hasLogo = false`), inclusive ao regerar PDFs de serviços antigos da `v1.1` que ainda tenham caminho em `company_logo_path`.
+   - Em `RoomAppContainer`: executar limpeza assíncrona *best-effort* (`runCatching { File(context.filesDir, "company_logo").deleteRecursively() }` em `Dispatchers.IO`) para remover arquivos órfãos da v1.1.
+3. **Responsabilidades do Front-end (`Issue #16`) na remoção da logo:**
+   - Remover `AndroidLogoStore.kt`, `LogoResizeSpec.kt` e `LogoResizeSpecTest.kt`.
+   - Remover `LogoStore`, `LogoPicker`, seletor `PickVisualMedia` e estados `logoPath`, `logoBusy`, `logoError` de `MainActivity.kt`, `AppNavHost.kt`, `ProfileViewModel.kt` e `ProfileScreen.kt`.
+   - Atualizar o texto introdutório da `ProfileScreen.kt` (removendo `"exceto a logo"`).
 
-1. **Índices em `services`:**
-   - `Index(value = ["document_type", "service_date"])` — acelera as somas do Dashboard.
-   - `Index(value = ["service_date", "created_at_epoch_millis"])` — acelera a listagem do histórico.
-   - `Index(value = ["client_id"])` — evita full scan em `ON DELETE SET NULL`.
-2. **Índices em `service_items`:**
-   - `Index(value = ["service_id", "position"])`
-   - `Index(value = ["activity_id"])`
-3. **Regra Crítica do Dashboard (Somar APENAS `RECIBO`):**
-   - `service_date` é salvo como texto ISO-8601 (`"YYYY-MM-DD"`, ex.: `"2026-12-21"`), eliminando erros de virada de dia por fuso horário UTC (ex.: Manaus `UTC-04:00` após as 20h).
-   - **Total do Dia:**
-     ```sql
-     SELECT COALESCE(SUM(total_amount_cents), 0)
-     FROM services
-     WHERE document_type = 'RECIBO'
-       AND service_date = :referenceDateIso
+### 3.3 Queries Críticas do Dashboard (`ServiceQueries`)
+- **Total do Dia (somente `RECIBO`):**
+  ```sql
+  SELECT COALESCE(SUM(total_amount_cents), 0)
+  FROM services
+  WHERE document_type = 'RECIBO'
+    AND service_date = :referenceDateIso
+  ```
+- **Total do Mês (somente `RECIBO`):**
+  ```sql
+  SELECT COALESCE(SUM(total_amount_cents), 0)
+  FROM services
+  WHERE document_type = 'RECIBO'
+    AND service_date BETWEEN :monthStartIso AND :monthEndIso
+  ```
+- **Histórico Ordenado pelos Mais Recentes (`RECIBO` e `ORCAMENTO`):**
+  ```sql
+  SELECT * FROM services
+  ORDER BY service_date DESC, created_at_epoch_millis DESC, id DESC
+  ```
+
+---
+
+## 4. Sanitização Numérica (`0-9`) nos Inputs e Formatação no PDF (v1.2)
+
+Constantes compartilhadas definidas em `com.michaelhrq.geradorextrato.domain.format.DocumentFormatContract`.
+
+### 4.1 Sanitização de Entrada na UI (Front-end `Issue #16`)
+Nos formulários de **Perfil da Empresa** (`cnpj`, `phone`) e **Clientes** (`taxId`, `phone`):
+1. **Filtro estrito no `onFieldChange` e no carregamento (`toForm()`):**
+   - `sanitizeTaxIdInput(raw: String): String = raw.filter { it in '0'..'9' }.take(DocumentFormatContract.MAX_TAX_ID_DIGITS)` (máx. `14` dígitos ASCII).
+   - `sanitizePhoneInput(raw: String): String = raw.filter { it in '0'..'9' }.take(DocumentFormatContract.MAX_PHONE_DIGITS)` (máx. `11` dígitos ASCII).
+   - Qualquer letra, espaço, parêntese, ponto, barra ou hífen digitado ou colado da área de transferência é descartado imediatamente.
+   - Ao abrir um Perfil ou Cliente antigo salvo na v1.1 com pontuação (ex.: `"68.989.057/0001-07"`), `toForm()` aplica a mesma sanitização para exibir apenas `"68989057000107"`.
+2. **Teclado numérico puro:**
+   - Configurar `keyboardType = KeyboardType.Number` nos campos de **CNPJ / CPF ou CNPJ** e **Telefone** em `ProfileScreen.kt` e `ClientScreens.kt` (substituindo `KeyboardType.Phone`, que expõe `(`, `)`, `-`, `+`, `#`, `*`).
+3. **Validação no `FormValidators.kt` e `Validators.kt` (`#16` e `#15`):**
+   - `FormValidators` valida que os campos contenham `11` ou `14` dígitos (`cnpj` / `taxId`) e `10` ou `11` dígitos (`phone`).
+   - No Back-end (`CompanyProfileValidator.validate` e `ClientValidator.validate`), continuar rejeitando entradas com letras/símbolos inválidos (`!MASKED_NUMBER_REGEX.matches(...)`) e **normalizar o objeto retornado para dígitos puros (`digitsOnly()`)** em `cnpj`, `taxId`, `phone` e `cep`, garantindo armazenamento canônico apenas numérico no SQLite.
+
+### 4.2 Formatação Pura com Fallback Seguro no PDF (Back-end `Issue #15`)
+Implementar em `pdf/impl/PdfFormatters.kt` e aplicar em `AndroidServicePdfGenerator.kt` nos blocos de **Cabeçalho da Empresa** (`company.cnpj`, `company.phone`, `company.cep`) e **Cliente** (`client.taxId`, `client.phone`) — **sem** alterar `company.pixKey` no rodapé:
+
+| Função em `PdfFormatters` | Condição sobre `raw.trim()` | Saída Esperada | Exemplo |
+|---|---|---|---|
+| `formatTaxId(raw)` | Sem letras (`!trimmed.any { it.isLetter() }`) e `digits.length == 11` | `000.000.000-00` | `"03877058213"` -> `"038.770.582-13"` |
+| `formatTaxId(raw)` | Sem letras e `digits.length == 14` | `00.000.000/0000-00` | `"68989057000107"` -> `"68.989.057/0001-07"` |
+| `formatTaxId(raw)` | Tamanho diferente de `11`/`14` ou contém letras | `raw.trim()` (fallback seguro sem exceção) | `"12345"` -> `"12345"` |
+| `formatPhone(raw)` | Sem letras e `digits.length == 11` | `(00) 00000-0000` | `"92991602490"` -> `"(92) 99160-2490"` |
+| `formatPhone(raw)` | Sem letras e `digits.length == 10` | `(00) 0000-0000` | `"9232345678"` -> `"(92) 3234-5678"` |
+| `formatPhone(raw)` | Tamanho diferente de `10`/`11` ou contém letras | `raw.trim()` (fallback seguro sem exceção) | `"0800123"` -> `"0800123"` |
+| `formatCep(raw)` | Sem letras e `digits.length == 8` | `00000-000` | `"69021530"` -> `"69021-530"` |
+
+---
+
+## 5. Especificação do Novo App Icon (`icone-app-gerador-extrato-512.png` — Issue `#16`)
+
+- **Imagem-fonte oficial enviada pelo Michael:**
+  `C:\Users\KEFF JOIAS\OpenBot\Shared\Transfers\7d456484-2368-4e99-99c7-5302c2a09aa9\icone-app-gerador-extrato-512.png` (`512 x 512 px`, RGB 24-bit, fundo sólido `#014B50`).
+- **Recursos que o Front-end (`#16`) deve gerar e commitar:**
+  1. `app/src/main/res/values/ic_launcher_background.xml`:
+     ```xml
+     <?xml version="1.0" encoding="utf-8"?>
+     <resources>
+         <color name="ic_launcher_background">#014B50</color>
+     </resources>
      ```
-   - **Total do Mês:**
-     ```sql
-     SELECT COALESCE(SUM(total_amount_cents), 0)
-     FROM services
-     WHERE document_type = 'RECIBO'
-       AND service_date BETWEEN :monthStartIso AND :monthEndIso
+  2. **Adaptive Icon (Android 8.0+ / `API 26+`)** em `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` e `ic_launcher_round.xml`:
+     ```xml
+     <?xml version="1.0" encoding="utf-8"?>
+     <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+         <background android:drawable="@color/ic_launcher_background" />
+         <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+     </adaptive-icon>
      ```
-   - **Histórico Ordenado pelos Mais Recentes (inclui `RECIBO` e `ORCAMENTO`):**
-     ```sql
-     SELECT * FROM services
-     ORDER BY service_date DESC, created_at_epoch_millis DESC, id DESC
+  3. **Densidades obrigatórias em `res/mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/`:**
+     - `ic_launcher_foreground.png` (`108dp` canvas): `mdpi 108x108`, `hdpi 162x162`, `xhdpi 216x216`, `xxhdpi 324x324`, `xxxhdpi 432x432` (com a arte `512x512` centralizada respeitando margem de segurança de ~15% preenchida com `#014B50` para que o documento branco fique integralmente dentro do círculo seguro de `66dp`).
+     - `ic_launcher.png` (`48dp` legado) e `ic_launcher_round.png` (`48dp` circular): `mdpi 48x48`, `hdpi 72x72`, `xhdpi 96x96`, `xxhdpi 144x144`, `xxxhdpi 192x192`.
+  4. **Atributos em `<application>` no `app/src/main/AndroidManifest.xml` (`#16`):**
+     ```xml
+     android:icon="@mipmap/ic_launcher"
+     android:roundIcon="@mipmap/ic_launcher_round"
      ```
 
 ---
 
-## 4. Contratos Internos, Validações, Erros e Rotas
+## 6. Backup Criptografado no Google Drive (`appDataFolder` — Issues `#15` e `#16`)
 
-### Chaves Padronizadas de Validação (`DomainException.ValidationException.fieldErrors`)
-Para que Front-end (#3) exiba erros diretamente nos campos correspondentes sem adivinhar nomes:
-
-| Entidade | Chave em `fieldErrors` | Regra de Validação |
-|---|---|---|
-| `CompanyProfile` | `companyName` | Obrigatório após `trim()`, `1..120` caracteres |
-| `CompanyProfile` | `cnpj` | Obrigatório; quando removida pontuação, deve conter `14` dígitos numéricos (ou `11` se MEI/CPF equiparado — aceitar `11` ou `14` dígitos numéricos; preferencialmente `14` para CNPJ) |
-| `CompanyProfile` | `address` | Obrigatório após `trim()`, `1..160` caracteres |
-| `CompanyProfile` | `city` | **Obrigatório** após `trim()`, `1..60` caracteres e ao menos 1 letra/dígito ASCII após remoção de acentos (necessário para o PIX BR Code) |
-| `CompanyProfile` | `cep` | Obrigatório; `8` dígitos numéricos após remover máscara (`XXXXX-XXX`) |
-| `CompanyProfile` | `agency` | Obrigatório após `trim()`, `1..20` caracteres |
-| `CompanyProfile` | `checkingAccount` | Obrigatório após `trim()`, `1..30` caracteres |
-| `CompanyProfile` | `bankName` | Obrigatório após `trim()`, `1..100` caracteres |
-| `CompanyProfile` | `pixKey` | Obrigatório após `trim()`, `1..77` caracteres (limite oficial EMV subcampo `26.01`) |
-| `CompanyProfile` | `phone` | Obrigatório; `10` ou `11` dígitos numéricos após remover máscara |
-| `Client` | `name` | Obrigatório após `trim()`, `1..120` caracteres |
-| `Client` | `taxId` | Obrigatório; `11` dígitos (CPF) ou `14` dígitos (CNPJ) após remover pontuação |
-| `Client` | `phone` | Obrigatório; `10` ou `11` dígitos numéricos após remover máscara |
-| `Client` | `location` | Obrigatório após `trim()`, `1..160` caracteres |
-| `ActivityItem` | `description` | Obrigatório após `trim()`, `1..160` caracteres |
-| `ActivityItem` | `unitPriceCents` | Obrigatório, `>= 0L` |
-| `ServiceDraft` | `clientId` | Obrigatório (`> 0L` e existente no banco) |
-| `ServiceDraft` | `items` | Lista não vazia (`size >= 1`), cada item com `description` não vazia, `quantity >= 1`, `unitPriceCents >= 0L` e `Math.multiplyExact(quantity.toLong(), unitPriceCents)` sem overflow |
-
-### Fluxo de Registro, Confirmação, PDF A4 e WhatsApp
+Contrato público congelado em `com.michaelhrq.geradorextrato.backup.DriveBackupManager` e `DriveBackupContract`.
 
 ```mermaid
 sequenceDiagram
     actor U as Usuário
-    participant F as UI Compose (Issue #3)
-    participant R as ServiceRepository (Issue #2)
-    participant P as ServicePdfGenerator (Issue #2)
-    participant W as WhatsAppPdfSharer (Issue #3)
+    participant UI as ProfileScreen / VM (#16)
+    participant BM as DriveBackupManager (#15)
+    participant GIS as Google AuthorizationClient
+    participant DB as AppDatabase (Room WAL)
+    participant DRV as Drive REST v3 (appDataFolder)
+    participant WM as WorkManager (~00:00)
 
-    U->>F: Preenche Serviço (Cliente, >=1 Atividade qtd>=1, Radio Orçamento/Recibo, Data, Obs opcional)
-    U->>F: Toca em "Revisar / Finalizar"
-    F->>U: Exibe Tela/Diálogo de Confirmação com resumo completo e total
-    U->>F: Confirma emissão
-    F->>R: createService(draft)
-    R-->>F: ServiceRecord (com snapshots imutáveis + id)
-    F->>P: generatePdf(service, File(filesDir, "pdfs"))
-    P-->>F: File("<orcamento|recibo>_<id>_<yyyyMMdd>.pdf")
-    F->>R: updateGeneratedPdfPath(service.id, pdfFile.absolutePath)
-    U->>F: Toca em "Enviar por WhatsApp"
-    F->>W: sharePdf(pdfFile, service)
-    W-->>U: Abre WhatsApp / WhatsApp Business / Sharesheet com PDF anexado
+    U->>UI: Toca em "Conectar conta Google"
+    UI->>BM: beginAuthorization()
+    BM->>GIS: authorize(drive.appdata, openid, email)
+    alt Exige consentimento visual
+        BM-->>UI: ConsentRequired(intentSender)
+        UI->>U: StartIntentSenderForResult
+        U-->>UI: Aprova acesso (resultCode, data)
+        UI->>BM: completeAuthorization(resultCode, data)
+    end
+    BM->>DRV: GET /oauth2/v3/userinfo + lista último backup
+    BM->>WM: enqueueUniquePeriodicWork(~00:00, NetworkType.CONNECTED)
+    BM-->>UI: StateFlow<BackupState> atualizado
+
+    WM->>BM: Execução diária ~00:00 (ou backupNow manual)
+    BM->>DB: PRAGMA wal_checkpoint(TRUNCATE) + cópia staging + quick_check
+    BM->>BM: PBKDF2-HMAC-SHA256 (sub + salt 16B) -> AES-256-GCM (IV 12B + AAD 33B)
+    BM->>DRV: POST /upload/drive/v3/files?uploadType=multipart (Create-then-Prune <= 3)
 ```
 
-### Rotas de Navegação (`AppDestination`)
+### 6.1 Fluxo de Autenticação Google (`AuthorizationClient`)
+1. **API oficial adotada:** `Identity.getAuthorizationClient(applicationContext)` (`com.google.android.gms:play-services-auth:21.3.0`, pois `GoogleSignInClient` foi depreciado pelo Google).
+2. **Escopos mínimos solicitados (`AuthorizationRequest.builder().setRequestedScopes(...)`):**
+   - `Scope("https://www.googleapis.com/auth/drive.appdata")` — acesso **restrito exclusivamente à pasta oculta do próprio app** (zero acesso a pastas ou arquivos pessoais do usuário no Google Drive).
+   - `Scope("openid")` e `Scope("email")` — para obter o e-mail exibido na UI e o identificador imutável `sub` da conta Google via `GET https://www.googleapis.com/oauth2/v3/userinfo` (`Authorization: Bearer <accessToken>`).
+3. **Handshake desacoplado UI <-> Back-end:**
+   - `beginAuthorization()` chama `authorize(request).await()`:
+     - Se `result.hasResolution()` for `true`, retorna `BackupAuthorizationOutcome.ConsentRequired(result.pendingIntent!!.intentSender)` para a `ProfileScreen` abrir com `rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult())`.
+     - Se `result.hasResolution()` for `false` e `result.accessToken != null`, busca `userinfo`, persiste metadados locais criptografados, consulta `refreshRemoteBackupInfo()`, agenda o `WorkManager` e retorna `BackupAuthorizationOutcome.Authorized(accountInfo)`.
+   - `completeAuthorization(resultCode, data)` valida `resultCode == Activity.RESULT_OK` e `data != null` (caso contrário lança `BackupException(BackupErrorKind.CANCELLED, "Conexão com a conta Google cancelada.")`), extrai o `AuthorizationResult` via `getAuthorizationResultFromIntent(data)` e finaliza a ativação.
+   - Falhas de configuração OAuth (`ApiException` `DEVELOPER_ERROR` / status `10`) devem ser traduzidas para `BackupException(BackupErrorKind.OAUTH_NOT_CONFIGURED, "Login Google indisponível para a assinatura atual deste APK (verifique o OAuth Client ID Android no Google Cloud).")`.
 
-| Constante | Rota | Finalidade |
-|---|---|---|
-| `AppDestination.DASHBOARD` | `dashboard` | Cards de vendas do dia/mês (**apenas Recibos**) + histórico recente + atalhos para Novo Serviço, Clientes, Atividades e Perfil |
-| `AppDestination.COMPANY_PROFILE` | `company_profile` | Edição do perfil único da empresa + cópia opcional de logo para `filesDir/company_logo/` |
-| `AppDestination.CLIENTS` | `clients` | Lista e busca de clientes |
-| `AppDestination.CLIENT_FORM_PATTERN` | `clients/form?clientId={clientId}` | Criação (`-1`) ou edição de cliente |
-| `AppDestination.ACTIVITIES` | `activities` | Lista e busca do catálogo de atividades |
-| `AppDestination.ACTIVITY_FORM_PATTERN` | `activities/form?activityId={activityId}` | Criação (`-1`) ou edição de atividade |
-| `AppDestination.SERVICE_CREATE` | `services/new` | Seleção de cliente, múltiplas atividades com controle `-/+` (`quantity >= 1`), radio `Orçamento`/`Recibo`, data (padrão hoje) e observações |
-| `AppDestination.SERVICE_CONFIRMATION` | `services/confirm` | Revisão final obrigatória antes de persistir e gerar o PDF A4 |
-| `AppDestination.SERVICE_DETAIL_PATTERN` | `services/{serviceId}` | Resumo de serviço emitido, visualização do PDF A4 (`AndroidPdfViewer` abrindo o arquivo em leitor externo via `Intent.ACTION_VIEW` + `FileProvider`) e botão de compartilhar no WhatsApp |
+### 6.2 Decisão de Criptografia `AES-256-GCM` e Derivação de Chave (Restauração Cross-Device)
 
----
-
-## 5. Especificação Exata do Payload PIX BR Code (EMV + CRC16-CCITT)
-
-Baseado no **Manual de Padrões para Iniciação do Pix (Banco Central do Brasil — EMV® QRCPS-MPM)**.
-Todo campo segue a codificação TLV: `ID (2 dígitos)` + `Tamanho em caracteres ASCII (2 dígitos com zero à esquerda)` + `Valor`.
-
-### Estrutura Ordenada dos Campos EMV
-
-| ID | Nome EMV | Subcampos / Regra de Formatação | Exemplo |
+| Abordagem Avaliada | Recupera em celular novo se o antigo queimar? | Exige memorizar senha extra? | Decisão |
 |---|---|---|---|
-| `00` | Payload Format Indicator | Fixo `"01"` | `000201` |
-| `26` | Merchant Account Information (Pix) | Concatenação de:<br>• `00` (GUI): fixo `"br.gov.bcb.pix"` (`0014br.gov.bcb.pix`)<br>• `01` (Chave Pix): chave sanitizada (`1..77` chars) | `26360014br.gov.bcb.pix011468989057000107` |
-| `52` | Merchant Category Code | Fixo `"0000"` | `52040000` |
-| `53` | Transaction Currency | Fixo `"986"` (BRL — ISO 4217) | `5303986` |
-| `54` | Transaction Amount | **Somente quando `amountCents > 0L`**: valor em reais com ponto decimal (`.`) e 2 casas (`Locale.US`, ex.: `15000L` -> `"150.00"`). **Omitir o campo `54` inteiro quando `amountCents == 0L`** (bancos rejeitam `"54040.00"`). | `5406150.00` |
-| `58` | Country Code | Fixo `"BR"` | `5802BR` |
-| `59` | Merchant Name | Nome da empresa normalizado em ASCII maiúsculo sem acentos, **máx. 25 caracteres** | `5922SILVESTRE CLIMATIZACAO` |
-| `60` | Merchant City | Cidade da empresa normalizada em ASCII maiúsculo sem acentos, **máx. 15 caracteres** (**obrigatório**) | `6006MANAUS` |
-| `62` | Additional Data Field Template | Subcampo `05` (Reference Label / TXID): padrão estático `"***"` (`0503***`) | `62070503***` |
-| `63` | CRC16 | Fixo `"6304"` seguido de 4 dígitos hexadecimais maiúsculos (`0-9A-F`) calculados sobre toda a string anterior **incluindo `"6304"`** | `6304E14F` |
+| Chave apenas no `AndroidKeyStore` | — (**Perda total** dos backups na nuvem) | ✓ | **Descartada** (invalida o objetivo de um backup em nuvem) |
+| Senha manual do usuário (`PBKDF2`) | ✓ | — (risco alto de perda total por esquecimento) | **Descartada** (fora do escopo aprovado "pedindo login no Google") |
+| **Chave derivada via `PBKDF2-HMAC-SHA256` vinculada ao `sub` imutável da conta Google + `salt` único de 16B por backup + `AndroidKeyStore` local** | ✓ | ✓ | **Adotada na v1.2** |
 
-### Regras de Sanitização da Chave PIX (`26.01`) e Texto (`59`, `60`)
-
-1. **Chave PIX (`request.pixKey.trim()`):**
-   - **E-mail** (contém `@`): `lowercase(Locale.ROOT)`.
-   - **Chave Aleatória EVP** (regex UUID `^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`): `lowercase(Locale.ROOT)`.
-   - **Telefone com `+`** (inicia com `+`): manter `+` seguido apenas dos dígitos (`+5592991602490`).
-   - **CPF / CNPJ formatado** (contém `.`, `/` ou `-` sem `@` e sem formato UUID, resultando em `11` ou `14` dígitos): remover pontuação, mantendo apenas os dígitos (`68.989.057/0001-07` -> `68989057000107`).
-   - Demais entradas válidas (`1..77` chars sem espaços internos): manter valor trimado.
-2. **Normalização ASCII de `merchantName` (`59`) e `merchantCity` (`60`):**
-   - Se `merchantCity` terminar com sufixo de UF separado por hífen/barra (ex.: `"Manaus-AM"`, `"Manaus - AM"`, `"Manaus/AM"`), remover o sufixo de UF antes de normalizar para preservar o nome limpo do município (`"MANAUS"`).
-   - Aplicar `java.text.Normalizer.normalize(input, Normalizer.Form.NFD)` e remover marcas diacríticas (`\p{Mn}`).
-   - Converter para `uppercase(Locale.ROOT)`, substituir qualquer caractere fora de `[A-Z0-9 ]` por espaço, colapsar espaços múltiplos em um único espaço, aplicar `trim()` e truncar em **25 caracteres** (`merchantName`) ou **15 caracteres** (`merchantCity`) com `trimEnd()`.
-   - Se o resultado ficar vazio, lançar `DomainException.PixGenerationException`.
-
-### Algoritmo Exato do CRC16-CCITT (`0x1021`, Init `0xFFFF`)
-
-- **Parâmetros EMVCo:** Polinômio = `0x1021`, Valor inicial = `0xFFFF`, `refIn = false`, `refOut = false`, `xorOut = 0x0000`.
-- **Entrada:** bytes `US_ASCII` de todo o payload concatenado até `"6304"` (inclusive).
-- **Saída:** `String.format(Locale.US, "%04X", crc and 0xFFFF)`.
-
-### Vetores de Teste Oficiais (para Back-end `#2` e QA `#4`)
-
-1. **Vetor ISO/EMV isolado de `computeCrc16`:**
-   - Entrada: `"123456789"` -> Saída esperada: **`"29B1"`**
-2. **Vetor completo com valor `R$ 150,00` (`amountCents = 15000L`):**
-   - `pixKey = "68.989.057/0001-07"`, `merchantName = "Silvestre Climatização"`, `merchantCity = "Manaus-AM"`, `amountCents = 15000L`, `txId = "***"`
-   - Payload esperado:
-     `00020126360014br.gov.bcb.pix0114689890570001075204000053039865406150.005802BR5922SILVESTRE CLIMATIZACAO6006MANAUS62070503***6304E14F`
-3. **Vetor completo com valor `R$ 0,00` (`amountCents = 0L`, sem tag `54`):**
-   - Mesmos dados acima com `amountCents = 0L`
-   - Payload esperado:
-     `00020126360014br.gov.bcb.pix0114689890570001075204000053039865802BR5922SILVESTRE CLIMATIZACAO6006MANAUS62070503***63040B95`
-
----
-
-## 6. Especificação do Layout PDF A4 (`595 x 842 pt`) — Fiel ao `Orcamento_Michael.pdf`
-
-Medidas extraídas diretamente do stream vetorial do arquivo de referência `Orcamento_Michael.pdf`, **removendo a `Data de vencimento`** conforme escopo aprovado.
-
-### Página, Margens e Paleta Exata
-
-- **Página A4 (`PdfDocument.PageInfo`):** largura = `595 pt`, altura = `842 pt`.
-- **Margens externas:** `30 pt` em todos os lados -> área útil horizontal `x = 30..565 pt` (**largura útil = `535 pt`**), limite inferior útil `y = 812 pt`.
-- **Cores extraídas do PDF original:**
-  - Azul Principal (`PRIMARY_BLUE`): `#29ABE2` (`Color.rgb(41, 171, 226)`)
-  - Preto Texto e Bordas (`BLACK`): `#000000` (traço de `1 pt` nas caixas e grade da tabela)
-  - Cinza Secundário (`DARK_GRAY` para CNPJ, Telefone e CEP): `#333333` (`Color.rgb(51, 51, 51)`)
-  - Fundo de Observações (`OBS_BG`): `#F9F9F9` (`Color.rgb(249, 249, 249)`)
-  - Divisor Vertical do Rodapé (`DIVIDER_GRAY`): `#CCCCCC` (`Color.rgb(204, 204, 204)`, `1 pt`)
-  - Branco (`WHITE`): `#FFFFFF`
-- **Tipografia (v1.1):** fonte **Inter v4.1** embutida offline em `app/src/main/assets/fonts/` (regular/bold, especificada em `PdfLayoutSpec`), com `Paint.isAntiAlias = true`.
-- **Cabeçalho adaptável (v1.1):** quando não há logo cadastrada, a coluna da logo é ocultada automaticamente e os dados da empresa ocupam a largura disponível; a coluna `DESCRIÇÃO` da tabela de atividades também foi ajustada para evitar cortes e quebras indevidas.
-
-### Esquema Visual e Coordenadas em Pontos (`pt`)
-
-```text
-+----------------------------------- 595 pt -----------------------------------+
-|                                (margem 30 pt)                                |
-|                         ORÇAMENTO  ou  RECIBO (16pt Bold #29ABE2)            |
-|  y=63  +-------------+-------------------------------+--------------------+  |
-|  h=80  |   [LOGO]    | Silvestre Climatização (12B)  |  Data de criação   |  |
-|        |  opcional   | Cnpj: ...        (92) 9160... |     21/12/2026     |  |
-|        | max 110x65  | R. Jacamim, 324 - Manaus (9B) | (SEM vencimento,   |  |
-|        |  w = 134pt  | Cep: 69021-530   w = 267pt    |  centralizado 134) |  |
-|  y=143 +-------------+-------------------------------+--------------------+  |
-|                              (espaçamento 20 pt)                             |
-|  y=163 +------------------------------------------------------------------+  |
-|  h>=64 | Nome do Cliente (9pt Bold #000000)                               |  |
-|        | CNPJ|CPF: 000.000.000-00 (9pt Bold #000000)                      |  |
-|        | Localização / Endereço do Cliente (9pt Bold #000000)             |  |
-|  y=227 +------------------------------------------------------------------+  |
-|                              (espaçamento 20 pt)                             |
-|  y=247 +----------+-------------------------------+-----------+-----------+  |
-|  h=25  |QUANTIDADE|           DESCRIÇÃO           | VL. UNIT  |VALOR TOTAL|  | <- Fundo #29ABE2, 9pt Bold #FFF
-|        +----------+-------------------------------+-----------+-----------+  |
-|  h>=25 |    1     | Higienização Split 12000 BTUs |  150,00   |  150,00   |  | <- Fundo #FFF, 9pt Regular #000
-|        +----------+-------------------------------+-----------+-----------+  |
-|  h=25  |                    TOTAL (12pt Bold #FFF em #29ABE2) | R$ 150,00 |  | <- Última célula #FFF, 10pt Bold #000
-|        +------------------------------------------------------+-----------+  |
-|                    (espaçamento 15 pt - SOMENTE SE notes preenchida)         |
-|        +------------------------------------------------------------------+  |
-|  h>=46 | Observações: (10pt Bold #29ABE2, fundo #F9F9F9, borda 1pt #000)  |  |
-|        | Texto livre das observações (9pt Regular #000000)                |  |
-|        +------------------------------------------------------------------+  |
-|                              (espaçamento 20 pt)                             |
-|        +---- col esq 278pt ----+ 1pt #CCC +-------- col dir 256pt --------+  |
-|  h=120 |     [QR CODE PIX]     |    |     | Dados bancários (12B #29ABE2) |  |
-|        |      120 x 120 pt     |    |     | Agência: 0001 (11pt Bold)     |  |
-|        |     centralizado      |    |     | Conta: 383142050-0 (11pt Bold)|  |
-|        |                       |    |     | Nome do Banco (11pt Bold)     |  |
-+------------------------------------------------------------------------------+
-```
-
-### Detalhamento Técnico de Cada Bloco do PDF
-
-1. **Título (`y ≈ 45 pt` baseline):**
-   - Texto: `service.documentType.pdfTitle` (`"ORÇAMENTO"` ou `"RECIBO"`), `16 pt Bold`, `#29ABE2`, centralizado em `x = 297.5 pt`.
-2. **Bloco Cabeçalho da Empresa (`x = 30..565 pt`, `y = 63..143 pt`, `altura = 80 pt`, borda `1 pt #000000`):**
-   - Divisórias verticais internas (`1 pt #000000`) em `x = 164 pt` (`largura col 1 = 134 pt`) e `x = 431 pt` (`largura col 2 = 267 pt`, `largura col 3 = 134 pt`).
-   - **Coluna 1 (Logo opcional):** se `companySnapshot.logoPath` apontar para arquivo legível, desenhar `Bitmap` escalado mantendo proporção (`fit-center`) dentro de `110 x 65 pt`; caso contrário, deixar a célula em branco mantendo as bordas da coluna.
-   - **Coluna 2 (Dados da empresa, `padding esquerdo = 9 pt`, `x_texto = 173 pt`):**
-     - Linha 1: `companyName` (`12 pt Bold #000000`).
-     - Linha 2: `"Cnpj: ${cnpj}"` à esquerda (`8 pt Regular #333333`) e `${phone}` alinhado à direita da coluna 2 (`x_dir = 422 pt`, `8 pt Regular #333333`).
-     - Linha 3: `"${address} - ${city}"` (se `address` ainda não contiver `city`; `9 pt Bold #000000`, truncar/quebrar dentro de `249 pt`).
-     - Linha 4: `"Cep: ${cep}"` (`8 pt Regular #333333`).
-   - **Coluna 3 (Data de criação — SEM Data de vencimento):**
-     - Centralizada horizontalmente em `x_centro = 498 pt` e verticalmente na caixa de `80 pt`:
-       - `"Data de criação"` (`9 pt Bold #000000`, baseline `y ≈ 98 pt`)
-       - `serviceDate.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))` (`9 pt Regular #000000`, baseline `y ≈ 111 pt`).
-3. **Bloco Cliente (`x = 30..565 pt`, `y_inicial = 163 pt`, `altura mínima = 64 pt`, borda `1 pt #000000`, `padding = 9 pt`):**
-   - Linha 1: `clientSnapshot.name` (`9 pt Bold #000000`).
-   - Linha 2: `"CNPJ|CPF: ${clientSnapshot.taxId}"` (`9 pt Bold #000000`).
-   - Linha 3: `clientSnapshot.location` (`9 pt Bold #000000`, com espaçamento superior de `4 pt` e quebra automática de linha em `517 pt`).
-4. **Tabela de Atividades (`x = 30..565 pt`, `20 pt` abaixo do bloco Cliente, bordas `1 pt #000000`):**
-   - **Larguras exatas das 4 colunas (soma `535 pt`):**
-     - Col 1 `QUANTIDADE`: `80 pt` (`x = 30..110`) — cabeçalho e valor centralizados.
-     - Col 2 `DESCRIÇÃO`: `267 pt` (`x = 110..377`) — cabeçalho centralizado; texto do item alinhado à esquerda (`padding = 5 pt`, quebra multilinha via `StaticLayout`).
-     - Col 3 `VL. UNIT`: `94 pt` (`x = 377..471`) — centralizado, formato `pt-BR` sem símbolo (`150,00`).
-     - Col 4 `VALOR TOTAL`: `94 pt` (`x = 471..565`) — centralizado, formato `pt-BR` sem símbolo (`150,00`).
-   - **Cabeçalho:** altura `25 pt`, fundo `#29ABE2`, texto `9 pt Bold #FFFFFF`.
-   - **Linhas de itens:** altura mínima `25 pt` (expande se `DESCRIÇÃO` tiver múltiplas linhas), fundo `#FFFFFF`, texto `9 pt Regular #000000`.
-   - **Linha `TOTAL`:** altura `25 pt`:
-     - Célula mesclada Cols 1..3 (`x = 30..471`, `largura = 441 pt`): fundo `#29ABE2`, texto `"TOTAL"` centralizado (`12 pt Bold #FFFFFF`).
-     - Célula Col 4 (`x = 471..565`, `largura = 94 pt`): fundo `#FFFFFF`, texto `"R$ #,##0.00"` em `pt-BR` centralizado (`10 pt Bold #000000`).
-5. **Bloco Condicional `Observações:` (`15 pt` abaixo da tabela):**
-   - **Renderizar SOMENTE se `!service.notes.isNullOrBlank()`**. Se vazio ou `null`, pular diretamente para o rodapé.
-   - Caixa `x = 30..565 pt`, altura mínima `46 pt` (expande conforme `StaticLayout` do texto), fundo `#F9F9F9`, borda `1 pt #000000`, `padding = 9 pt`:
-     - Título `"Observações:"` (`10 pt Bold #29ABE2`).
-     - Texto `service.notes.trim()` (`9 pt Regular #000000`).
-6. **Rodapé em 2 Colunas (`20 pt` abaixo do bloco anterior, `altura = 120 pt`):**
-   - **Coluna Esquerda (`x = 30..308 pt`, `largura = 278 pt`):** `Bitmap` do QR Code PIX gerado a partir de `PixPayloadGenerator` (`512x512 px`, margem silenciosa ZXing `EncodeHintType.MARGIN = 1`), desenhado em `120 x 120 pt` centralizado (`x = 99..219 pt`).
-   - **Divisor Vertical:** linha `1 pt` cor `#CCCCCC` em `x = 308 pt` com `120 pt` de altura.
-   - **Coluna Direita (`x_texto = 329 pt`, `largura disponível = 236 pt`):**
-     - `"Dados bancários"` (`12 pt Bold #29ABE2`)
-     - `"Agência: ${companySnapshot.agency}"` (`11 pt Bold #000000`)
-     - `"Conta: ${companySnapshot.checkingAccount}"` (`11 pt Bold #000000`)
-     - `companySnapshot.bankName` (`11 pt Bold #000000`, quebra automática em até 2 linhas com `StaticLayout`).
-7. **Regra de Quebra de Página A4:**
-   - Antes de desenhar cada linha de item, o bloco de observações ou o rodapé (`120 pt`), verificar se `currentY + blockHeight > 812f`. Se exceder, finalizar a página atual (`pdfDocument.finishPage(page)`) e iniciar nova página A4 com `currentY = 30f` (repetindo o cabeçalho azul da tabela caso a quebra ocorra no meio dos itens).
-
----
-
-## 7. Estratégia de Compartilhamento Nativo via WhatsApp (`FileProvider`)
-
-Implementada pelo **Front-end (Issue #3)** em `share/impl/AndroidWhatsAppPdfSharer.kt` seguindo o contrato `WhatsAppPdfSharer`:
-
-1. **Armazenamento do PDF:** `File(context.filesDir, "pdfs")` (coberto por `<files-path name="generated_pdfs" path="pdfs/" />` em `res/xml/file_paths.xml`).
-2. **URI Segura:**
-   ```kotlin
-   val uri = FileProvider.getUriForFile(
-       context,
-       "${context.packageName}.fileprovider",
-       pdfFile
-   )
+1. **Derivação da chave de backup (`AES-256`):**
+   - A cada backup, gerar `salt` criptograficamente aleatório de **`16 bytes`** (`SecureRandom`) e `iv` (nonce GCM) aleatório de **`12 bytes`** (`SecureRandom`).
+   - Derivar `256 bits` com `SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")` (`120_000` iterações):
+     - Material base (`CharArray`, zerado com `fill('\u0000')` no `finally`):
+       `"gerador-extrato-v12|drive-appdata|com.michaelhrq.geradorextrato|$googleAccountSub"`
+     - `googleAccountSub` é o campo `"sub"` numérico imutável retornado pelo endpoint OIDC `userinfo` da conta Google conectada.
+2. **Envelope binário autenticado (`gerador_extrato_backup.db.enc`):**
+   ```text
+   Offset  Tamanho   Campo            Descrição
+   0       4 bytes   MAGIC            ASCII "GEBK" (0x47, 0x45, 0x42, 0x4B)
+   4       1 byte    FORMAT_VERSION   0x01
+   5       16 bytes  SALT             Salt aleatório (SecureRandom) do PBKDF2-HMAC-SHA256
+   21      12 bytes  IV               Nonce aleatório de 96 bits do AES/GCM/NoPadding
+   33      N bytes   CIPHERTEXT+TAG   Bytes do snapshot SQLite cifrados + Auth Tag GCM de 128 bits (16B)
    ```
-3. **Resolução de Destino (sem SDK pago, 100% gratuito):**
-   - Verificar via `context.packageManager` (habilitado pelas tags `<queries>` já declaradas no `AndroidManifest.xml`):
-     1. Se `com.whatsapp` estiver instalado -> `intent.setPackage("com.whatsapp")` (`ShareTargetUsed.WHATSAPP_DIRECT`).
-     2. Senão, se `com.whatsapp.w4b` (WhatsApp Business) estiver instalado -> `intent.setPackage("com.whatsapp.w4b")` (`ShareTargetUsed.WHATSAPP_BUSINESS`).
-     3. Senão -> abrir `Intent.createChooser(intent, "Compartilhar PDF")` (`ShareTargetUsed.SYSTEM_CHOOSER`).
-4. **Flags e Metadados Obrigatórios no `Intent(Intent.ACTION_SEND)`:**
-   - `type = "application/pdf"`
-   - `putExtra(Intent.EXTRA_STREAM, uri)`
-   - `putExtra(Intent.EXTRA_TEXT, "${service.documentType.displayLabel} - ${service.companySnapshot.companyName}")`
-   - `clipData = ClipData.newRawUri(pdfFile.name, uri)` (evita warnings de permissão de preview no Android 10+)
-   - `addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)` (e `FLAG_ACTIVITY_NEW_TASK` se disparado fora de contexto de `Activity`).
+   - Os **33 bytes** do cabeçalho (`0..32`) **devem** ser passados em `cipher.updateAAD(headerBytes)` tanto na cifragem quanto na decifragem: qualquer adulteração em `MAGIC`, `VERSION`, `SALT`, `IV` ou `CIPHERTEXT`, ou tentativa de restaurar com conta divergente, dispara `AEADBadTagException` -> `BackupException(BackupErrorKind.CORRUPTED_OR_INVALID_KEY, ...)`.
+3. **Proteção local de metadados da conta (`AndroidKeyStore`):**
+   - Persistir `googleAccountSub`, `email`, `lastLocalBackupAtEpochMillis` e `lastErrorMessage` em `SharedPreferences` privado (`context.getSharedPreferences("drive_backup_prefs", Context.MODE_PRIVATE)`), cifrando `googleAccountSub` e `email` com uma chave local `AES/GCM/NoPadding` de `256 bits` gerada no `AndroidKeyStore` (`alias = "gerador_extrato_backup_prefs_key"`).
+
+### 6.3 Snapshot Consistente do Room (Backup) e Restauração Atômica (`ATTACH DATABASE`)
+Todas as operações de `backupNow()`, worker noturno e `restoreLatestBackup()` devem compartilhar um **`Mutex` único** (`backupMutex.withLock`) dentro do `DriveBackupManager` para impedir concorrência.
+
+1. **Snapshot Consistente do Room em modo WAL (compatível com SQLite 3.19 / `minSdk 26`):**
+   - Criar pasta temporária privada `File(context.cacheDir, "backup_staging")` (limpa em bloco `finally`).
+   - Executar `PRAGMA wal_checkpoint(TRUNCATE)` em `appDatabase.openHelper.writableDatabase`.
+   - Copiar `context.getDatabasePath(AppDatabase.DATABASE_NAME)` para `staging/snapshot.db` (e, caso o arquivo `-wal` ainda exista com `length() > 0`, copiar também `-wal` para `staging/snapshot.db-wal` e abrir/fechar `SQLiteDatabase.openDatabase(snapshotDb.path, null, SQLiteDatabase.OPEN_READWRITE).close()` para consolidar 100% dos frames WAL num único arquivo `.db`).
+   - Validar o snapshot antes de cifrar: abrir `staging/snapshot.db` em `OPEN_READONLY` e confirmar `PRAGMA quick_check == "ok"`.
+   - Cifrar `staging/snapshot.db` -> `staging/gerador_extrato_backup.db.enc` e apagar `staging/snapshot.db` imediatamente.
+2. **Restauração Atômica *In-Place* sem fechar a instância viva do `RoomDatabase`:**
+   - **Por que NÃO sobrescrever o arquivo `.db` fechando `AppDatabase`:** `RoomAppContainer` mantém referências vivas aos DAOs e `Flow`s observados pelas telas Compose; fechar `AppDatabase` inutiliza permanentemente o pool de conexões até matar o processo.
+   - **Procedimento transacional exato:**
+     1. Baixar o backup mais recente da `appDataFolder` para `staging/restore.enc` e decifrar para `staging/restore_candidate.db`.
+     2. Validar `staging/restore_candidate.db` com `SQLiteDatabase.openDatabase(..., OPEN_READONLY)`:
+        - `PRAGMA integrity_check` deve retornar `"ok"`.
+        - `SELECT identity_hash FROM room_master_table WHERE id = 42` deve corresponder ao hash do esquema v1 (`"436f8dcd6ce502d82f05937877cc0e7a"`).
+     3. Em `val db = appDatabase.openHelper.writableDatabase` (**fora** de transação ativa), executar:
+        `db.execSQL("ATTACH DATABASE ? AS backup_src", arrayOf(restoreCandidate.absolutePath))`
+     4. Abrir `db.beginTransaction()` e, dentro de `try { ... db.setTransactionSuccessful() } finally { db.endTransaction(); db.execSQL("DETACH DATABASE backup_src") }`:
+        - Remover linhas atuais na ordem **filho -> pai** (`DELETE FROM main.service_items`, `DELETE FROM main.services`, `DELETE FROM main.activities`, `DELETE FROM main.clients`, `DELETE FROM main.company_profile`).
+        - Inserir todas as linhas preservando `id`s originais na ordem **pai -> filho**:
+          - `company_profile` (forçando `logo_path = NULL`)
+          - `clients`
+          - `activities`
+          - `services` (forçando `company_logo_path = NULL` e `pdf_file_path = NULL`, pois caminhos locais do aparelho antigo não existem no aparelho novo e o `PdfProvider` regera o PDF sob demanda)
+          - `service_items`
+     5. Acionar `appDatabase.invalidationTracker.refreshVersionsAsync()` para atualizar instantaneamente o Dashboard, Clientes, Atividades e Perfil sem reiniciar o app.
+     6. Apagar todos os arquivos de `cacheDir/backup_staging` no `finally`.
+
+### 6.4 Google Drive REST API v3 (`HttpsURLConnection` + `org.json`)
+- **Listagem do último backup:**
+  `GET https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=name%3D'gerador_extrato_backup.db.enc'%20and%20trashed%3Dfalse&orderBy=modifiedTime%20desc&pageSize=10&fields=files(id,name,size,modifiedTime)`
+- **Upload seguro (*Create-then-Prune*):**
+  1. Enviar **novo** arquivo via `POST https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size,modifiedTime` com metadados `{"name":"gerador_extrato_backup.db.enc","parents":["appDataFolder"],"mimeType":"application/octet-stream"}` + payload binário cifrado (`connectTimeout = 15_000`, `readTimeout = 30_000`).
+  2. Somente **após** receber HTTP `200` do novo arquivo, listar e remover (`DELETE https://www.googleapis.com/drive/v3/files/{oldId}`) snapshots antigos excedentes mantendo até `DriveBackupContract.MAX_REMOTE_BACKUPS_RETENTION` (`3`) cópias recentes (evitando perda do backup anterior se a rede cair durante o upload).
+- **Download na restauração:**
+  `GET https://www.googleapis.com/drive/v3/files/{fileId}?alt=media`
+- **Renovação silenciosa em `401 Unauthorized`:**
+  Chamar `GoogleAuthUtil.clearToken(context, expiredToken)` em `Dispatchers.IO` (na versão `play-services-auth:21.3.0`, em vez de `AuthorizationClient.clearToken(ClearTokenRequest)`) e repetir `authorize(request).await()` silenciosamente uma vez; se exigir `hasResolution()`, gravar `lastErrorMessage` solicitando reconexão no Perfil e lançar `BackupException(BackupErrorKind.AUTH_REQUIRED, ...)`.
+
+### 6.5 Agendamento Diário Próximo das `00:00` com `WorkManager`
+1. **Cálculo puro do atraso inicial até a próxima meia-noite local (`ZoneId.systemDefault()`):**
+   ```kotlin
+   fun computeInitialDelayUntilNextMidnight(now: ZonedDateTime): Duration {
+       val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+       val delay = Duration.between(now, nextMidnight)
+       return if (delay.toMinutes() < 1L) Duration.ofMinutes(1) else delay
+   }
+   ```
+2. **Parâmetros do `PeriodicWorkRequestBuilder<DailyDriveBackupWorker>(24, TimeUnit.HOURS)`:**
+   - Nome único: `DriveBackupContract.UNIQUE_PERIODIC_WORK_NAME` (`"gerador_extrato_daily_drive_backup"`).
+   - `Constraints`: `NetworkType.CONNECTED`.
+   - `initialDelay`: `computeInitialDelayUntilNextMidnight(ZonedDateTime.now())`.
+   - `BackoffCriteria`: `BackoffPolicy.EXPONENTIAL`, `15, TimeUnit.MINUTES`.
+   - **Política de enfileiramento (`ExistingPeriodicWorkPolicy`):**
+     - Ao conectar/reconectar conta Google: `ExistingPeriodicWorkPolicy.UPDATE` (ancora na próxima `00:00`).
+     - Na inicialização do app quando a conta já está conectada: `ExistingPeriodicWorkPolicy.KEEP` (preserva a âncora das `00:00` sem adiar o agendamento a cada abertura do app durante o dia).
+     - Ao desconectar a conta: `WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_PERIODIC_WORK_NAME)`.
+   - **Política de retorno do `DailyDriveBackupWorker`:**
+     - Sucesso -> `Result.success()`
+     - Erro transitório (`NETWORK_ERROR`) com `runAttemptCount < 3` -> `Result.retry()`
+     - Sem conta / `AUTH_REQUIRED` / tentativas esgotadas -> persistir mensagem em `BackupState.lastErrorMessage` e retornar `Result.failure()` para aguardar o ciclo seguinte sem drenar bateria.
+
+### 6.6 Consumo na UI (`ProfileScreen` / `ProfileViewModel` — Issue `#16`)
+Adicionar na `ProfileScreen` a seção **"Backup no Google Drive"**, observando `driveBackupManager.state`:
+- **Quando desconectado (`connectedAccount == null`):**
+  - Texto explicativo curto: *"Salva automaticamente uma cópia criptografada dos seus clientes, atividades e serviços na pasta privada do Google Drive todos os dias por volta de 00:00."*
+  - Botão `"Conectar conta Google"` (dispara `beginAuthorization()` e, se retornar `ConsentRequired`, abre `StartIntentSenderForResult`).
+- **Quando conectado (`connectedAccount != null`):**
+  - Exibir e-mail conectado, status do agendamento diário (~00:00), data/hora do **último backup deste aparelho** (`lastLocalBackupAtEpochMillis`) e, se existir, data/hora/tamanho do **último backup na nuvem** (`latestRemoteBackup`).
+  - Botão `"Fazer backup agora"` (`backupNow()`).
+  - Botão `"Restaurar último backup"` (habilitado quando `operationInProgress == null`, abrindo **`AlertDialog` de confirmação obrigatória** avisando que os dados atuais do aparelho serão substituídos pelo último backup da conta Google).
+  - Botão secundário `"Desconectar conta"` (`disconnectAccount()`).
+  - Exibir `lastErrorMessage` (quando não nulo) e feedback via `Snackbar`.
+
+---
+
+## 7. Especificações Mantidas da Base v1.0 / v1.1 (PIX, PDF A4 e WhatsApp)
+
+### 7.1 Payload PIX BR Code (EMV + CRC16-CCITT)
+- Estrutura TLV EMVCo (`00`, `26` com `br.gov.bcb.pix` + chave sanitizada `1..77` chars, `52="0000"`, `53="986"`, `54` somente quando `amountCents > 0L`, `58="BR"`, `59` nome ASCII sem acento máx. 25 chars, `60` cidade ASCII sem acento e sem sufixo `-UF` máx. 15 chars, `62.05="***"`, `6304` + CRC16-CCITT `0x1021` init `0xFFFF`).
+- Vetores oficiais de regressão mantidos intactos:
+  - `computeCrc16("123456789")` -> `"29B1"`
+  - `R$ 150,00` (`15000L`, `Silvestre Climatização`, `Manaus-AM`, CNPJ `68.989.057/0001-07`) -> final `6304E14F`
+  - `R$ 0,00` (`0L`, sem campo `54`) -> final `63040B95`
+
+### 7.2 Layout PDF A4 (`595 x 842 pt`, sem logo e com máscaras na v1.2)
+- Página A4 (`595 x 842 pt`), margens `36 pt` (`PdfLayoutSpec`), fonte **Inter v4.1** embutida em `assets/fonts/`, sem data de vencimento.
+- **Cabeçalho da Empresa (v1.2):** renderizado sempre em modo sem logo (`hasLogo = false`), exibindo nome da empresa, `CNPJ: <formatTaxId>`, telefone alinhado à direita `<formatPhone>`, endereço/cidade, `CEP: <formatCep>` e coluna direita `DATA DE CRIAÇÃO` (`dd/MM/yyyy`).
+- **Card do Cliente (v1.2):** nome, `CNPJ/CPF: <formatTaxId> • Tel: <formatPhone>` e localização multilinha.
+- **Tabela de Atividades + Observações condicionais + Rodapé em 2 colunas** (QR Code PIX à esquerda + Dados bancários à direita) com paginação automática quando `y + blockHeight > 806 pt`.
+
+### 7.3 Compartilhamento Nativo via WhatsApp (`FileProvider`)
+- Arquivo gravado em `File(filesDir, "pdfs/<orcamento|recibo>_<id>_<yyyyMMdd>.pdf")`, exposto via `${applicationId}.fileprovider` (`FLAG_GRANT_READ_URI_PERMISSION`) priorizando `com.whatsapp` -> `com.whatsapp.w4b` -> `Intent.createChooser`.
 
 ---
 
@@ -492,28 +446,30 @@ Implementada pelo **Front-end (Issue #3)** em `share/impl/AndroidWhatsAppPdfShar
 
 | Decisão | Escolha Adotada | Alternativa Descartada | Porquê (Custo / Benefício Solo) |
 |---|---|---|---|
-| Valores monetários | `Long` em **centavos** (`15000L` = R$ 150,00) | `Double` / `BigDecimal` em texto SQLite | `Double` gera erro de ponto flutuante; `BigDecimal` como `TEXT` impede `SUM()` inteiro nativo no SQLite. `Long` permite `SUM(total_amount_cents)` exato no Room e aritmética sem arredondamento. |
-| Datas de serviço | `LocalDate` persistido como `String` ISO (`YYYY-MM-DD`) + `minSdk = 26` | `Long` epoch UTC + `minSdk = 24` | `minSdk 26` cobre >98% dos aparelhos ativos sem precisar de `coreLibraryDesugaring`, e `YYYY-MM-DD` evita que recibos emitidos à noite em Manaus (`UTC-04:00`) caiam no dia seguinte em UTC. |
-| Histórico imutável | Snapshots (`company_*`, `client_*`, itens) + FK `ON DELETE SET NULL` | Apenas Foreign Keys (`JOIN`) | Alterar preço no catálogo ou endereço de cliente não pode adulterar recibos passados. |
-| Geração de PDF A4 | `android.graphics.pdf.PdfDocument` nativo | iText 7 (AGPL/pago) ou PDFBox-Android (~8 MB) | Custo zero de licença, zero aumento de APK e fidelidade total por coordenadas em pontos (`595 x 842 pt`). |
-| Geração de QR Code | `com.google.zxing:core` (`3.5.3`, ~580 KB, Apache 2.0) | `zxing-android-embedded` ou ML Kit | Precisamos apenas codificar texto EMV em `BitMatrix` -> `Bitmap` offline, sem permissões ou Activities de câmera. |
-| Injeção de dependências | `AppContainer` + `java.util.ServiceLoader` | Hilt / Dagger / Koin | Zero tempo extra de compilação KSP/KAPT, zero magia de código gerado e desacoplamento total entre as branches `#2` e `#3`. |
-| Logo da empresa | Cópia redimensionada (`LogoResizeSpec`, máx. `300x180 px`) em `filesDir/company_logo/` sem remover prematuramente snapshots históricos | Salvar a `content://` URI retornada pela galeria | URIs do Photo Picker expiram após reinício do app; copiar uma versão redimensionada proporcionalmente (`<= 300x180 px`) garante funcionamento offline permanente, menor uso de memória e integridade dos documentos já emitidos. |
-| Build release com R8 | `isMinifyEnabled = true`, `isShrinkResources = true` e `app/proguard-rules.pro` (assinado com chave debug para teste direto) | Distribuir apenas APK `debug` | O APK `release` (~2,42 MB) entrega fluidez máxima no Jetpack Compose; as regras em `proguard-rules.pro` preservam `ServiceLoader`/`RoomAppContainerFactory`, Room (`@Entity`, `@Dao`, `RoomDatabase`), modelos de domínio (`valueOf`) e ZXing. |
+| Valores monetários e datas | `Long` em centavos + `LocalDate` ISO (`YYYY-MM-DD`) | `Double` / `Long` epoch UTC | Precisão inteira no `SUM()` do SQLite e zero bug de fuso horário (`UTC-04:00`) no Dashboard. |
+| Remoção da logo no Room (v1.2) | Manter `AppDatabase(version = 1)` gravando `NULL` nas colunas anuláveis `logo_path`/`company_logo_path` | Migração `version = 2` com `DROP COLUMN` ou recriação de tabelas | SQLite do Android 8–13 (`minSdk 26`) não suporta `DROP COLUMN`; manter `version = 1` elimina 100% do risco de migração e preserva upgrades e restaurações. |
+| Cliente Google Drive REST (v1.2) | `HttpsURLConnection` + `org.json` nativos do Android | `google-api-services-drive` + Guava / Retrofit + OkHttp | São apenas 4 chamadas REST; evita inflar o APK (~2,4 MB) com +10 MB de dependências transitivas e elimina conflitos de R8. |
+| Autenticação Google (v1.2) | `Identity.getAuthorizationClient` (`play-services-auth:21.3.0`) com escopo `drive.appdata` | `GoogleSignInClient` (depreciado) ou escopo amplo `auth/drive` | API oficial vigente, renova token silenciosamente no `WorkManager` e isola o app à sua pasta oculta sem ver arquivos pessoais do usuário. |
+| Chave `AES-256-GCM` do backup (v1.2) | `PBKDF2WithHmacSHA256` (`120k` iterações) sobre `sub` da conta Google + `salt` 16B + `AAD` 33B | Chave exclusiva no `AndroidKeyStore` ou senha extra obrigatória | Uma chave só no Keystore morre junto com o aparelho quebrado; a derivação vinculada ao `sub` + `salt` autenticado permite restaurar em celular novo apenas logando na conta Google. |
+| Restauração do banco (v1.2) | `ATTACH DATABASE` transacional + `invalidationTracker.refreshVersionsAsync()` | Fechar `RoomDatabase`, sobrescrever `.db` e matar o processo | Mantém DAOs e `Flow`s vivos, atualiza todas as telas em tempo real, garante rollback ACID integral se falhar e limpa `pdf_file_path` de outro aparelho. |
 
 ---
 
-## 9. Segurança, Privacidade e Limites no Desenho
+## 9. Segurança, Privacidade, R8 e Pré-requisitos Externos
 
-1. **Superfície de Rede Zero (`100% Offline`):**
-   - O `AndroidManifest.xml` **não declara `android.permission.INTERNET`**, garantindo no nível do sistema operacional que dados fiscais (CPF/CNPJ, chave PIX, dados bancários e faturamento) jamais saiam do dispositivo sem ação explícita do usuário ao compartilhar um PDF.
-2. **Autenticação e Proteção Local de Dados:**
-   - Como o app é local e monousuário (sem login em nuvem), a autenticação repousa no bloqueio de tela e na criptografia nativa *File-Based Encryption (FBE)* do Android (`filesDir` e banco Room privados ao UID do app).
-   - `android:allowBackup="false"` está configurado no `AndroidManifest.xml` para impedir upload automático não criptografado do banco SQLite contendo CPFs/CNPJs de clientes para backups externos sem consentimento explícito.
-3. **Autorização no Compartilhamento de Arquivos (`FileProvider`):**
-   - `android:exported="false"` + `FLAG_GRANT_READ_URI_PERMISSION` concedem acesso temporário **somente leitura** e **somente ao arquivo PDF específico** selecionado para o WhatsApp, sem expor o banco SQLite nem a pasta interna completa.
-4. **Validação e Sanitização de Entradas:**
-   - **SQL Injection:** todas as queries Room devem usar parâmetros vinculados (`:query`, `:referenceDateIso`), nunca concatenação de strings SQL.
-   - **Path Traversal em PDFs:** o nome do arquivo PDF **nunca** deve usar o nome livre do cliente sem sanitização; usar sempre o formato determinístico `<orcamento|recibo>_<id>_<yyyyMMdd>.pdf` e validar `outputFile.canonicalPath.startsWith(outputDirectory.canonicalPath)`.
-   - **Overflow Monetário:** validar `quantity in 1..100_000` e `unitPriceCents in 0..100_000_000_00L`, usando `Math.multiplyExact` e `Math.addExact` ao calcular subtotais e total do serviço.
-   - **Proteção contra `OutOfMemoryError` na Logo:** ao importar ou renderizar a logo opcional da empresa, decodificar primeiro `BitmapFactory.Options().apply { inJustDecodeBounds = true }` e aplicar `inSampleSize` limitando o bitmap a no máximo `512 x 512 px` e `<= 2 MB`.
+1. **Privilégio Mínimo de Rede e Escopo OAuth (`drive.appdata`):**
+   - `INTERNET` e `ACCESS_NETWORK_STATE` são usadas exclusivamente para `googleapis.com` sob TLS (`HttpsURLConnection`).
+   - O escopo `https://www.googleapis.com/auth/drive.appdata` impede por design no servidor do Google qualquer leitura ou modificação de documentos pessoais fora da `appDataFolder`.
+   - `android:allowBackup="false"` permanece obrigatório no `AndroidManifest.xml` para bloquear upload automático do `.db` sem criptografia pelo Auto Backup do Android.
+2. **Integridade Criptográfica e Limpeza de Temporários:**
+   - Nunca reutilizar nonce/IV no `AES-256-GCM`: gerar sempre `12 bytes` inéditos via `SecureRandom` a cada backup.
+   - Autenticar o cabeçalho de `33 bytes` (`GEBK` + versão + salt + IV) com `cipher.updateAAD(headerBytes)` e validar `PRAGMA integrity_check` antes de iniciar a transação de restauração.
+   - Apagar qualquer cópia temporária em texto claro (`cacheDir/backup_staging/*.db`) em bloco `finally` imediatamente após cifrar ou restaurar, e jamais expor `databases/` ou `backup_staging/` em `res/xml/file_paths.xml`.
+3. **Regras R8 / ProGuard (`app/proguard-rules.pro`):**
+   - Já configuradas nesta branch base para preservar `ServiceLoader` (`AppContainerFactory`), `RoomDatabase`/DAOs/Entities, construtores `(Context, WorkerParameters)` de `androidx.work.ListenableWorker`, modelos de `domain.model.**`, contratos/enums de `backup.**` e `com.google.zxing.**`.
+4. **Pré-requisito Externo no Google Cloud Console (Ação Administrativa do Usuário — Zero Segredo no Código):**
+   - O `AuthorizationClient` no Android **não usa `client_secret` nem chave de API no repositório**: o Google valida o par `(packageName = "com.michaelhrq.geradorextrato", SHA-1 do certificado de assinatura do APK)`.
+   - Para testar o login/backup real em dispositivo físico, o proprietário deve cadastrar uma única vez no Google Cloud Console:
+     1. Ativar a **Google Drive API** no projeto.
+     2. Configurar a **Tela de Permissão OAuth** adicionando o escopo `.../auth/drive.appdata` (e o e-mail de teste em *Test users* enquanto o app estiver em modo *Testing*).
+     3. Criar uma credencial **OAuth 2.0 Client ID** do tipo **Android** com `Package name = com.michaelhrq.geradorextrato` e o fingerprint **SHA-1** da keystore usada para assinar o APK (`debug.keystore` local / CI ou keystore de release).

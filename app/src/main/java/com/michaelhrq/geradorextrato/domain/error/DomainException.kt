@@ -65,4 +65,42 @@ sealed class DomainException(
         reason: String,
         cause: Throwable? = null
     ) : DomainException(reason, cause)
+
+    /**
+     * Categorias padronizadas de falha no fluxo de autenticação Google e backup/restauração no Google Drive (`appDataFolder`).
+     */
+    enum class BackupErrorKind {
+        /** Conta Google não conectada ou token revogado/expirado exigindo novo consentimento na UI. */
+        AUTH_REQUIRED,
+
+        /** Fluxo de autorização Google cancelado pelo usuário. */
+        CANCELLED,
+
+        /** OAuth Client ID Android (packageName + SHA-1) ou Google Drive API ainda não configurados no Google Cloud Console. */
+        OAUTH_NOT_CONFIGURED,
+
+        /** Sem conexão com a internet, timeout ou erro temporário da API do Google Drive. */
+        NETWORK_ERROR,
+
+        /** Nenhum arquivo de backup criptografado encontrado na `appDataFolder` da conta conectada. */
+        NO_BACKUP_FOUND,
+
+        /** Falha de autenticação criptográfica AES-256-GCM (tag inválida, cabeçalho corrompido ou conta divergente) ou `PRAGMA integrity_check`. */
+        CORRUPTED_OR_INVALID_KEY,
+
+        /** Falha de leitura/escrita em disco ou transação SQLite local durante snapshot/restauração. */
+        STORAGE_OR_DB_ERROR,
+
+        /** Gerenciador de backup não disponível no contêiner atual (fallback em memória sem implementação real). */
+        UNAVAILABLE
+    }
+
+    /**
+     * Falha tipada nas operações de backup criptografado ou restauração via Google Drive.
+     */
+    class BackupException(
+        val kind: BackupErrorKind,
+        reason: String,
+        cause: Throwable? = null
+    ) : DomainException(reason, cause)
 }
